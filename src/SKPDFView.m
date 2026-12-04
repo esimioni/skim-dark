@@ -40,9 +40,6 @@
 #import "SKImageToolTipWindow.h"
 #import <SkimNotes/SkimNotes.h>
 #import "PDFAnnotation_SKExtensions.h"
-#import "PDFAnnotationMarkup_SKExtensions.h"
-#import "PDFAnnotationInk_SKExtensions.h"
-#import "PDFAnnotationLine_SKExtensions.h"
 #import "SKNPDFAnnotationNote_SKExtensions.h"
 #import "PDFPage_SKExtensions.h"
 #import "NSString_SKExtensions.h"
@@ -215,6 +212,8 @@ enum {
 
 - (void)setNeedsDisplay:(BOOL)needsDisplay forReadingBarBounds:(NSRect)rect onPage:(PDFPage *)page notify:(BOOL)notify;
 
+- (void)updateSwipeGestures;
+
 - (void)doMoveCurrentAnnotationForKey:(unichar)eventChar byAmount:(CGFloat)delta;
 - (void)doResizeCurrentAnnotationForKey:(unichar)eventChar byAmount:(CGFloat)delta;
 - (void)doAutoSizeActiveNoteIgnoringWidth:(BOOL)ignoreWidth;
@@ -271,7 +270,8 @@ enum {
     SKSwizzlePDFDocumentViewMethods();
     SKSwizzlePDFPageViewMethods();
     SKSwizzlePDFAccessibilityNodeAnnotationMethods();
-    SKSwizzlePDFPageLayerAnnotationEffectMethods();
+    if (@available(macOS 28.0, *)) {} else if (@available(macOS 27.0, *))
+        SKSwizzlePDFPageLayerAnnotationEffectMethods();
 }
 
 - (void)commonInitialization {
@@ -314,10 +314,7 @@ enum {
     if (options)
         [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect options:options | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect owner:self userInfo:nil]];
     
-    // without this private option,
-    // page navigation by swiping in single page mode is broken
-    if ([self respondsToSelector:@selector(enableSwipeGestures:)])
-        [self enableSwipeGestures:YES];
+    [self updateSwipeGestures];
     
     [self registerForDraggedTypes:@[NSPasteboardTypeColor, SKPasteboardTypeLineStyle, NSPasteboardTypeFileURL]];
     
@@ -1067,7 +1064,7 @@ enum {
         [self stopPacer];
     } else if (pacerSpeed > 0.0 && [[self document] isLocked] == NO) {
         CGFloat interval;
-        __weak SKPDFView *weakSelf = self;
+        __weak typeof(self) weakSelf = self;
         void (^block)(NSTimer *) = nil;
         if ([self hasReadingBar]) {
             pacerCounter = 0;
@@ -1659,17 +1656,17 @@ static inline NSInteger indexOfCharInString(char ch, char *str) {
 }
 
 - (BOOL)performKeyEquivalent:(NSEvent *)theEvent {
-    if ([self hasReadingBar] == NO)
-        return NO;
-    unichar eventChar = [theEvent firstCharacter];
-    if (IS_UP_DOWN_ARROW(eventChar) == NO)
-        return NO;
-    NSEventModifierFlags modifiers = [theEvent deviceIndependentModifierFlags] & ~NSEventModifierFlagNumericPad & ~NSEventModifierFlagFunction;
-    if (modifiers == moveReadingBarModifiers) {
-        [self doMoveReadingBarForKey:eventChar];
-        return YES;
+    if ([self hasReadingBar]) {
+        unichar eventChar = [theEvent firstCharacter];
+        if (IS_UP_DOWN_ARROW(eventChar)) {
+            NSEventModifierFlags modifiers = [theEvent deviceIndependentModifierFlags] & ~NSEventModifierFlagNumericPad & ~NSEventModifierFlagFunction;
+            if (modifiers == moveReadingBarModifiers) {
+                [self doMoveReadingBarForKey:eventChar];
+                return YES;
+            }
+        }
     }
-    return NO;
+    return [super performKeyEquivalent:theEvent];
 }
 
 - (void)performMarkupToolMode {
@@ -1689,8 +1686,6 @@ static inline NSInteger indexOfCharInString(char ch, char *str) {
         [[self window] makeFirstResponder:self];
     
     NSEventModifierFlags modifiers = [theEvent deviceIndependentModifierFlags] & ~NSEventModifierFlagCapsLock;
-    PDFAreaOfInterest area = [self areaOfInterestForMouse:theEvent];
-    PDFAnnotation *wasCurrentAnnotation = currentAnnotation;
     
     if ((modifiers & NSEventModifierFlagCommand) != 0)
         [self setTemporaryToolMode:SKToolModeNone];
@@ -1713,96 +1708,101 @@ static inline NSInteger indexOfCharInString(char ch, char *str) {
         [self doMarqueeZoomWithEvent:theEvent];
         if (wantsLoupe)
             [loupeController update];
-    } else if ((area & SKReadingBarArea) && (area & kPDFLinkArea) == 0) {
-        [self setTemporaryToolMode:SKToolModeNone];
-        BOOL wantsLoupe = [loupeController hide];
-        if ((area & (SKResizeUpDownArea | SKResizeLeftRightArea | SKResizeRightArea | SKResizeUpArea | SKResizeLeftArea | SKResizeDownArea)))
-            [self doResizeReadingBarWithEvent:theEvent];
-        else
-            [self doDragReadingBarWithEvent:theEvent];
-        if (wantsLoupe)
-            [loupeController update];
-    } else if ((area & kPDFPageArea) == 0) {
-        [self doDragContentWithEvent:theEvent];
-    } else if (temporaryToolMode != SKToolModeNone) {
-        BOOL wantsLoupe = [loupeController hide];
-        BOOL delayTempToolMode = NO;
-        if (temporaryToolMode == SKToolModeZoom) {
-            [self doMarqueeZoomWithEvent:theEvent];
-        } else if (temporaryToolMode == SKToolModeSnapshot) {
-            [self doSelectSnapshotWithEvent:theEvent];
-        } else if (temporaryToolMode == SKToolModeInk) {
-            [self doDrawFreehandNoteWithEvent:theEvent];
-        } else if (IS_MARKUP_TOOL(temporaryToolMode) == NO) {
-            [self setCurrentAnnotation:nil];
-            [self doDragAnnotationWithEvent:theEvent];
-        } else {
-            [self setCurrentAnnotation:nil];
-            [[self class] cancelPreviousPerformRequestsWithTarget:self selector:@selector(performTemporaryMarkupToolMode) object:nil];
-            delayTempToolMode = [theEvent clickCount] < 3 && [NSApp willDragMouse] == NO;
-            [super mouseDown:theEvent];
-            if (delayTempToolMode)
-                [self performSelector:@selector(performTemporaryMarkupToolMode) withObject:nil afterDelay:[NSEvent doubleClickInterval]];
-            else if ([[self currentSelection] hasCharacters])
-                [self addMarkupAnnotationWithType:NOTE_TYPE_FROM_TEMP_TOOL_MODE(temporaryToolMode) selection:nil];
-        }
-        if (delayTempToolMode == NO)
+    } else {
+        PDFAreaOfInterest area = [self areaOfInterestForMouse:theEvent];
+        PDFAnnotation *wasCurrentAnnotation = currentAnnotation;
+        
+        if ((area & SKReadingBarArea) && (area & kPDFLinkArea) == 0) {
             [self setTemporaryToolMode:SKToolModeNone];
-        if (wantsLoupe)
-            [loupeController update];
-    } else if (toolMode == SKToolModeMove) {
-        [self setCurrentSelection:nil];
-        if ((area & kPDFLinkArea))
-            [super mouseDown:theEvent];
-        else
+            BOOL wantsLoupe = [loupeController hide];
+            if ((area & (SKResizeUpDownArea | SKResizeLeftRightArea | SKResizeRightArea | SKResizeUpArea | SKResizeLeftArea | SKResizeDownArea)))
+                [self doResizeReadingBarWithEvent:theEvent];
+            else
+                [self doDragReadingBarWithEvent:theEvent];
+            if (wantsLoupe)
+                [loupeController update];
+        } else if ((area & kPDFPageArea) == 0) {
             [self doDragContentWithEvent:theEvent];
-    } else if (toolMode == SKToolModeSelect) {
-        [self setCurrentSelection:nil];                
-        [self doSelectWithEvent:theEvent];
-    } else if (toolMode == SKToolModeMagnify) {
-        [self setCurrentSelection:nil];
-        [self doMagnifyWithEvent:theEvent];
-    } else if ([self canAddNotes] && IS_TABLET_EVENT(theEvent, NSPointingDeviceTypeEraser)) {
-        [self doEraseAnnotationsWithEvent:theEvent];
-    } else if ([self doSelectAnnotationWithEvent:theEvent]) {
-        if ([currentAnnotation isLink]) {
-            [self doClickLinkWithEvent:theEvent];
-        } else if ([theEvent clickCount] == 1 && [currentAnnotation isText] && currentAnnotation == wasCurrentAnnotation && [NSApp willDragMouse] == NO) {
-            [self editTextNoteWithEvent:theEvent];
-        } else if ([theEvent clickCount] == 2 && [currentAnnotation isEditable]) {
-            if ([self doDragMouseWithEvent:theEvent] == NO)
-                [self editCurrentAnnotation:nil];
-        } else if ([currentAnnotation isMovable]) {
-            [self doDragAnnotationWithEvent:theEvent];
-        } else {
-            [self doDragMouseWithEvent:theEvent];
-        }
-    } else if (toolMode == SKToolModeNote && [self canAddNotes] && IS_MARKUP(annotationMode) == NO) {
-        if ((area & kPDFLinkArea) != 0 && [NSApp willDragMouse] == NO) {
-            [super mouseDown:theEvent];
-        } else if (annotationMode == SKNoteTypeInk) {
-            [self doDrawFreehandNoteWithEvent:theEvent];
-        } else {
-            [self setCurrentAnnotation:nil];
-            [self doDragAnnotationWithEvent:theEvent];
-        }
-    } else if ((area & SKDragArea)) {
-        [self setCurrentAnnotation:nil];
-        [self doDragContentWithEvent:theEvent];
-    } else if ([self doDragSelectedTextWithEvent:theEvent] == NO) {
-        [self setCurrentAnnotation:nil];
-        if (toolMode == SKToolModeNote && IS_MARKUP(annotationMode) && [self canAddNotes]) {
-            [[self class] cancelPreviousPerformRequestsWithTarget:self selector:@selector(performMarkupToolMode) object:nil];
-            BOOL mayMultiClick = [theEvent clickCount] == 2 && [NSApp willDragMouse] == NO;
-            [super mouseDown:theEvent];
-            if ([[self currentSelection] hasCharacters]) {
-                if (mayMultiClick)
-                    [self performSelector:@selector(performMarkupToolMode) withObject:nil afterDelay:[NSEvent doubleClickInterval]];
-                else
-                    [self addMarkupAnnotationWithType:annotationMode selection:nil];
+        } else if (temporaryToolMode != SKToolModeNone) {
+            BOOL wantsLoupe = [loupeController hide];
+            BOOL delayTempToolMode = NO;
+            if (temporaryToolMode == SKToolModeZoom) {
+                [self doMarqueeZoomWithEvent:theEvent];
+            } else if (temporaryToolMode == SKToolModeSnapshot) {
+                [self doSelectSnapshotWithEvent:theEvent];
+            } else if (temporaryToolMode == SKToolModeInk) {
+                [self doDrawFreehandNoteWithEvent:theEvent];
+            } else if (IS_MARKUP_TOOL(temporaryToolMode) == NO) {
+                [self setCurrentAnnotation:nil];
+                [self doDragAnnotationWithEvent:theEvent];
+            } else {
+                [self setCurrentAnnotation:nil];
+                [[self class] cancelPreviousPerformRequestsWithTarget:self selector:@selector(performTemporaryMarkupToolMode) object:nil];
+                delayTempToolMode = [theEvent clickCount] < 3 && [NSApp willDragMouse] == NO;
+                [super mouseDown:theEvent];
+                if (delayTempToolMode)
+                    [self performSelector:@selector(performTemporaryMarkupToolMode) withObject:nil afterDelay:[NSEvent doubleClickInterval]];
+                else if ([[self currentSelection] hasCharacters])
+                    [self addMarkupAnnotationWithType:NOTE_TYPE_FROM_TEMP_TOOL_MODE(temporaryToolMode) selection:nil];
             }
-        } else {
-            [super mouseDown:theEvent];
+            if (delayTempToolMode == NO)
+                [self setTemporaryToolMode:SKToolModeNone];
+            if (wantsLoupe)
+                [loupeController update];
+        } else if (toolMode == SKToolModeMove) {
+            [self setCurrentSelection:nil];
+            if ((area & kPDFLinkArea))
+                [super mouseDown:theEvent];
+            else
+                [self doDragContentWithEvent:theEvent];
+        } else if (toolMode == SKToolModeSelect) {
+            [self setCurrentSelection:nil];
+            [self doSelectWithEvent:theEvent];
+        } else if (toolMode == SKToolModeMagnify) {
+            [self setCurrentSelection:nil];
+            [self doMagnifyWithEvent:theEvent];
+        } else if ([self canAddNotes] && IS_TABLET_EVENT(theEvent, NSPointingDeviceTypeEraser)) {
+            [self doEraseAnnotationsWithEvent:theEvent];
+        } else if ([self doSelectAnnotationWithEvent:theEvent]) {
+            if ([currentAnnotation isLink]) {
+                [self doClickLinkWithEvent:theEvent];
+            } else if ([theEvent clickCount] == 1 && [currentAnnotation isText] && currentAnnotation == wasCurrentAnnotation && [NSApp willDragMouse] == NO) {
+                [self editTextNoteWithEvent:theEvent];
+            } else if ([theEvent clickCount] == 2 && [currentAnnotation isEditable]) {
+                if ([self doDragMouseWithEvent:theEvent] == NO)
+                    [self editCurrentAnnotation:nil];
+            } else if ([currentAnnotation isMovable]) {
+                [self doDragAnnotationWithEvent:theEvent];
+            } else {
+                [self doDragMouseWithEvent:theEvent];
+            }
+        } else if (toolMode == SKToolModeNote && [self canAddNotes] && IS_MARKUP(annotationMode) == NO) {
+            if ((area & kPDFLinkArea) != 0 && [NSApp willDragMouse] == NO) {
+                [super mouseDown:theEvent];
+            } else if (annotationMode == SKNoteTypeInk) {
+                [self doDrawFreehandNoteWithEvent:theEvent];
+            } else {
+                [self setCurrentAnnotation:nil];
+                [self doDragAnnotationWithEvent:theEvent];
+            }
+        } else if ((area & SKDragArea)) {
+            [self setCurrentAnnotation:nil];
+            [self doDragContentWithEvent:theEvent];
+        } else if ([self doDragSelectedTextWithEvent:theEvent] == NO) {
+            [self setCurrentAnnotation:nil];
+            if (toolMode == SKToolModeNote && IS_MARKUP(annotationMode) && [self canAddNotes]) {
+                [[self class] cancelPreviousPerformRequestsWithTarget:self selector:@selector(performMarkupToolMode) object:nil];
+                BOOL mayMultiClick = [theEvent clickCount] == 2 && [NSApp willDragMouse] == NO;
+                [super mouseDown:theEvent];
+                if ([[self currentSelection] hasCharacters]) {
+                    if (mayMultiClick)
+                        [self performSelector:@selector(performMarkupToolMode) withObject:nil afterDelay:[NSEvent doubleClickInterval]];
+                    else
+                        [self addMarkupAnnotationWithType:annotationMode selection:nil];
+                }
+            } else {
+                [super mouseDown:theEvent];
+            }
         }
     }
 }
@@ -1939,7 +1939,7 @@ static inline NSInteger indexOfCharInString(char ch, char *str) {
     
     [menu insertItem:[NSMenuItem separatorItem] atIndex:0];
     
-    item = [menu insertItemWithTitle:NSLocalizedString(@"Take Snapshot", @"Menu item title") action:@selector(takeSnapshot:) target:self atIndex:0];
+    item = [menu insertItemWithTitle:NSLocalizedString(@"Take Snapshot", @"Menu item title") action:@selector(selectSnapshot:) target:self atIndex:0];
     [item setRepresentedObject:pointValue];
     
     if ([self canSelectNote]) {
@@ -2377,7 +2377,7 @@ static inline NSInteger indexOfCharInString(char ch, char *str) {
                 string = string2;
         }
         
-        newAnnotation = [PDFAnnotation newSkimNoteWithSelection:sel forPage:page forType:type];
+        newAnnotation = [PDFAnnotation newSkimNoteWithSelection:sel onPage:page forType:type];
         if ([string length] > 0)
             [newAnnotation setString:string];
     } else if ([currentAnnotation isInk]) {
@@ -2441,7 +2441,7 @@ static inline CGFloat secondaryOutset(CGFloat x) {
     NSString *text = disableUpdateString < 2 ? [selection cleanedString] : nil;
     NSMutableArray *newAnnotations = [NSMutableArray array];
     for (PDFPage *aPage in [selection pages]) {
-        PDFAnnotation *newAnnotation = [PDFAnnotation newSkimNoteWithSelection:selection forPage:aPage forType:type];
+        PDFAnnotation *newAnnotation = [PDFAnnotation newSkimNoteWithSelection:selection onPage:aPage forType:type];
         if (newAnnotation) {
             if (text)
                 [newAnnotation setString:text];
@@ -2640,35 +2640,6 @@ static inline CGFloat secondaryOutset(CGFloat x) {
     else if (annotationType != SKNoteTypeInk)
         // should never reach this for Ink
         [self addOtherAnnotationWithType:annotationType selection:selection point:point];
-}
-
-// The note of the Signature toolbar button: the image note a pasted or dropped
-// image makes (built twice upstream, in -pasteNote:plainText: and
-// -performDragOperation:, which the fork leaves alone), in the middle of what is
-// visible, selected. A signature image rarely carries a useful resolution, so it
-// gets a fixed width rather than its natural size. NO when it beeped instead.
-#define SKSignatureNoteWidth 150.0
-
-- (BOOL)addSignatureNoteWithImage:(NSImage *)image {
-    NSSize size = [image size];
-    if ([self canAddNotes] == NO || size.width <= 0.0 || size.height <= 0.0) {
-        NSBeep();
-        return NO;
-    }
-    NSPoint center = SKCenterPoint([self unobscuredContentRect]);
-    PDFPage *page = [self pageForPoint:center nearest:YES];
-    center = [self convertPoint:center toPage:page];
-    NSRect bounds = SKRectFromCenterAndSize(center, NSMakeSize(SKSignatureNoteWidth, SKSignatureNoteWidth * size.height / size.width));
-    bounds.origin = SKIntegralPoint(bounds.origin);
-    bounds = SKConstrainRect(bounds, [page boundsForBox:[self displayBox]]);
-    PDFAnnotation *newAnnotation = [PDFAnnotation newSkimNoteWithBounds:bounds forType:SKNNoteString];
-    [(SKNPDFAnnotationNote *)newAnnotation setImage:image];
-    [(SKNPDFAnnotationNote *)newAnnotation setExtendedIconType:kSKNPDFTextAnnotationIconImage];
-    if (IS_TEXT_OR_NOTE_TOOL == NO)
-        [self setToolMode:SKToolModeText];
-    [self addAnnotation:newAnnotation toPage:page select:YES];
-    [[self window] makeFirstResponder:self];
-    return YES;
 }
 
 - (void)addAnnotationWithType:(SKNoteType)annotationType {
@@ -3039,7 +3010,12 @@ static inline CGFloat secondaryOutset(CGFloat x) {
 
 #pragma mark Snapshots
 
-- (void)takeSnapshot:(id)sender {
+- (void)selectSnapshot:(id)sender {
+    if ([[self delegate] respondsToSelector:@selector(PDFView:showSnapshotAtPage:forRect:scaleFactor:autoFits:)] == NO) {
+        NSBeep();
+        return;
+    }
+    
     NSPoint point;
     PDFPage *page = nil;
     NSRect rect = NSZeroRect;
@@ -3076,8 +3052,7 @@ static inline CGFloat secondaryOutset(CGFloat x) {
         rect = [self convertRect:rect toPage:page];
     }
     
-    if ([[self delegate] respondsToSelector:@selector(PDFView:showSnapshotAtPageNumber:forRect:scaleFactor:autoFits:)])
-        [[self delegate] PDFView:self showSnapshotAtPageNumber:[page pageIndex] forRect:rect scaleFactor:[self scaleFactor] autoFits:autoFits];
+    [[self delegate] PDFView:self showSnapshotAtPage:page forRect:rect scaleFactor:[self scaleFactor] autoFits:autoFits];
 }
 
 #pragma mark Zooming
@@ -3208,7 +3183,6 @@ static inline CGFloat secondaryOutset(CGFloat x) {
     [self updatePacer];
     if (editor)
         [self textNoteEditorSetFrame:editor];
-    SKRedisplayPDFPageLayerAnnotationEffects([self layer]);
 }
 
 - (void)handleUpdateTrackingAreasNotification:(NSNotification *)notification {
@@ -3284,15 +3258,25 @@ static inline CGFloat secondaryOutset(CGFloat x) {
 
 #pragma mark Dark mode
 
+- (void)updateSwipeGestures {
+    // without this private option,
+    // page navigation by swiping in single page mode is broken
+    // however the filters are not applied to the animation
+    if ([self respondsToSelector:@selector(enableSwipeGestures:)])
+        [self enableSwipeGestures:[[[self embeddedScrollView] contentFilters] count] == 0];
+}
+
 - (void)viewDidChangeEffectiveAppearance {
     if (@available(macOS 10.14, *))
         [super viewDidChangeEffectiveAppearance];
     [loupeController updateColorFilters];
+    [self updateSwipeGestures];
 }
 
 - (void)colorFiltersDidChange {
     [super colorFiltersDidChange];
     [loupeController updateColorFilters];
+    [self updateSwipeGestures];
 }
 
 #pragma mark Menu validation
@@ -3327,7 +3311,7 @@ static inline CGFloat secondaryOutset(CGFloat x) {
         return [[self currentSelection] hasCharacters] != 0;
     } else if (action == @selector(autoSelectContent:)) {
         return toolMode == SKToolModeSelect;
-    } else if (action == @selector(takeSnapshot:)) {
+    } else if (action == @selector(selectSnapshot:)) {
         return [[self document] isLocked] == NO;
     } else if (action == @selector(_setSinglePageScrolling:)) {
         [menuItem setState:[self extendedDisplayMode] == kPDFDisplaySinglePageContinuous ? NSControlStateValueOn : NSControlStateValueOff];
@@ -3457,7 +3441,8 @@ static inline CGFloat secondaryOutset(CGFloat x) {
     
     if (NSEqualRects(bounds, newBounds) == NO) {
         [currentAnnotation setBounds:newBounds];
-        [currentAnnotation autoUpdateString];
+        if ([currentAnnotation isShape] && NO == [[NSUserDefaults standardUserDefaults] boolForKey:SKDisableUpdateContentsFromEnclosedTextKey])
+            [currentAnnotation autoUpdateStringWithPage:page];
     }
 }
 
@@ -3714,7 +3699,8 @@ static inline CGFloat secondaryOutset(CGFloat x) {
             }
             
             [currentAnnotation setBounds:newBounds];
-            [currentAnnotation autoUpdateString];
+            if ([currentAnnotation isShape] && NO == [[NSUserDefaults standardUserDefaults] boolForKey:SKDisableUpdateContentsFromEnclosedTextKey])
+                [currentAnnotation autoUpdateStringWithPage:page];
         }
     }
 }
@@ -4056,10 +4042,12 @@ static inline CGFloat secondaryOutset(CGFloat x) {
             noteType = NOTE_TYPE_FROM_TEMP_TOOL_MODE(temporaryToolMode);
         originalBounds = SKRectFromCenterAndSquareSize(SKIntegralPoint(initialPoint), 0.0);
         if (noteType == SKNoteTypeAnchored) {
-            PDFAnnotation *newAnnotation = [PDFAnnotation newSkimNoteWithBounds:SKRectFromCenterAndSize(initialPoint, SKNPDFAnnotationNoteSize) forType:SKNNoteString];
-            [self addAnnotation:newAnnotation toPage:page select:YES];
             resizeHandle = SKRectEdgesNone;
-            originalBounds = [[self currentAnnotation] bounds];
+            originalBounds = SKRectFromCenterAndSize(initialPoint, SKNPDFAnnotationNoteSize);
+            if ([theEvent isSyntheticClick] == NO) {
+                PDFAnnotation *newAnnotation = [PDFAnnotation newSkimNoteWithBounds:originalBounds forType:SKNNoteString];
+                [self addAnnotation:newAnnotation toPage:page select:YES];
+            }
         } else if (noteType == SKNoteTypeLine) {
             isLine = YES;
             resizeHandle = SKRectEdgesMaxX;
@@ -4097,7 +4085,8 @@ static inline CGFloat secondaryOutset(CGFloat x) {
         } else if ([theEvent type] == NSEventTypeLeftMouseDragged) {
             if (draggedAnnotation == NO) {
                 if (currentAnnotation == nil) {
-                    PDFAnnotation *newAnnotation = [PDFAnnotation newSkimNoteWithBounds:SKRectFromCenterAndSquareSize(initialPoint, MIN_NOTE_SIZE) forType:SKTypeForNoteType(noteType)];
+                    NSRect bounds = noteType == SKNoteTypeAnchored ? SKRectFromCenterAndSize(initialPoint, SKNPDFAnnotationNoteSize) : SKRectFromCenterAndSquareSize(initialPoint, MIN_NOTE_SIZE);
+                    PDFAnnotation *newAnnotation = [PDFAnnotation newSkimNoteWithBounds:bounds forType:SKTypeForNoteType(noteType)];
                     [self addAnnotation:newAnnotation toPage:page select:YES];
                 } else if (shouldAddAnnotation == NO) {
                     [self beginNewUndoGroupIfNeeded];
@@ -4150,8 +4139,8 @@ static inline CGFloat secondaryOutset(CGFloat x) {
     }
     
     if (currentAnnotation) {
-        if (draggedAnnotation)
-            [currentAnnotation autoUpdateString];
+        if (draggedAnnotation && [currentAnnotation isShape] && NO == [[NSUserDefaults standardUserDefaults] boolForKey:SKDisableUpdateContentsFromEnclosedTextKey])
+            [currentAnnotation autoUpdateStringWithPage:page];
         
         if (shouldAddAnnotation && (noteType == SKNoteTypeAnchored || noteType == SKNoteTypeFreeText))
             [self editCurrentAnnotation:self]; 	 
@@ -4265,13 +4254,13 @@ static NSArray *scaledDashPattern(NSArray *dashPattern, CGFloat scale) {
 - (void)doDrawFreehandNoteWithEvent:(NSEvent *)theEvent {
     NSPoint point = NSZeroPoint;
     PDFPage *page = [self pageAndPoint:&point forEvent:theEvent nearest:YES];
+    NSPoint prevPoint = point;
     NSWindow *window = [self window];
     BOOL wasMouseCoalescingEnabled = [NSEvent isMouseCoalescingEnabled];
-    BOOL isOption = ([theEvent modifierFlags] & NSEventModifierFlagOption) != 0;
-    BOOL wasOption = NO;
-    BOOL wantsBreak = isOption;
+    BOOL addLine = ([theEvent modifierFlags] & NSEventModifierFlagOption) != 0;
+    BOOL addedLine = NO;
+    BOOL wantsBreak = addLine;
     NSBezierPath *bezierPath = nil;
-    CGMutablePathRef cgPath = NULL;
     CGFloat scale = [self scaleFactor];
     CAShapeLayer *layer = nil;
     NSRect boxBounds = NSIntersectionRect([page boundsForBox:[self displayBox]], [self convertRect:[self unobscuredContentRect] toPage:page]);
@@ -4329,40 +4318,45 @@ static NSArray *scaledDashPattern(NSArray *dashPattern, CGFloat scale) {
             
         } else if ([theEvent type] == NSEventTypeLeftMouseDragged) {
             
-            if (bezierPath == nil) {
-                bezierPath = [NSBezierPath bezierPath];
-                [bezierPath moveToPoint:point];
-            } else if (wantsBreak && NO == NSEqualPoints(point, [bezierPath associatedPointForElementAtIndex:[bezierPath elementCount] - 2])) {
-                [PDFAnnotation addPoint:point toSkimNotesPath:bezierPath];
-            }
-            
+            NSPoint oldPrevPoint = prevPoint;
+            prevPoint = point;
             point = [self convertPoint:[self convertPoint:[theEvent locationInWindow] fromView:nil] toPage:page];
             
-            if (isOption && wantsBreak == NO) {
+            if (NSEqualPoints(point, prevPoint)) {
+                prevPoint = oldPrevPoint;
+                continue;
+            } else if (addLine && wantsBreak == NO) {
                 NSInteger eltCount = [bezierPath elementCount];
                 NSPoint points[3] = {point, point, point};
-                if (NSCurveToBezierPathElement == [bezierPath elementAtIndex:eltCount - 1]) {
-                    points[0] = [bezierPath associatedPointForElementAtIndex:eltCount - 2];
-                    points[0].x += ( point.x - points[0].x ) / 3.0;
-                    points[0].y += ( point.y - points[0].y ) / 3.0;
-                }
+                prevPoint = oldPrevPoint;
+                if (NSCurveToBezierPathElement == [bezierPath elementAtIndex:eltCount - 1])
+                    points[0] = prevPoint;
                 [bezierPath setAssociatedPoints:points atIndex:eltCount - 1];
+            } else if (bezierPath == nil) {
+                bezierPath = [NSBezierPath bezierPath];
+                [bezierPath moveToPoint:prevPoint];
+                [bezierPath lineToPoint:point];
             } else {
-                [PDFAnnotation addPoint:point toSkimNotesPath:bezierPath];
+                if (wantsBreak && NO == NSEqualPoints(prevPoint, oldPrevPoint))
+                    [bezierPath lineToPoint:prevPoint];
+                if (addLine)
+                    [bezierPath lineToPoint:point];
+                else
+                    [PDFAnnotation addPoint:point toSkimNotesPath:bezierPath];
             }
             
-            wasOption = isOption;
+            addedLine = addLine;
             wantsBreak = NO;
             
-            cgPath = CGPathCreateMutable();
+            CGMutablePathRef cgPath = CGPathCreateMutable();
             [bezierPath addToCGPath:cgPath transform:&t];
             [layer setPath:cgPath];
             CGPathRelease(cgPath);
             
-        } else if ((([theEvent modifierFlags] & NSEventModifierFlagOption) != 0) != isOption) {
+        } else if ((([theEvent modifierFlags] & NSEventModifierFlagOption) != 0) != addLine) {
             
-            isOption = isOption == NO;
-            wantsBreak = isOption || wasOption;
+            addLine = addLine == NO;
+            wantsBreak = addLine || addedLine;
             
         }
     }
@@ -4820,6 +4814,11 @@ static inline NSCursor *resizeCursor(NSInteger angle, BOOL single) {
         }
         rect = [self convertRect:rect toPage:page];
         
+    } else if ([theEvent isSyntheticClick]) {
+        
+        // ignore synthetic clicks
+        return;
+        
     } else if (toolMode == SKToolModeSelect && NSIsEmptyRect(selectionRect) == NO) {
         
         rect = NSIntersectionRect(selectionRect, [page boundsForBox:kPDFDisplayBoxCropBox]);
@@ -4846,8 +4845,8 @@ static inline NSCursor *resizeCursor(NSInteger angle, BOOL single) {
         
     }
     
-    if ([[self delegate] respondsToSelector:@selector(PDFView:showSnapshotAtPageNumber:forRect:scaleFactor:autoFits:)])
-        [[self delegate] PDFView:self showSnapshotAtPageNumber:[page pageIndex] forRect:rect scaleFactor:[self scaleFactor] * factor autoFits:autoFits];
+    if ([[self delegate] respondsToSelector:@selector(PDFView:showSnapshotAtPage:forRect:scaleFactor:autoFits:)])
+        [[self delegate] PDFView:self showSnapshotAtPage:page forRect:rect scaleFactor:[self scaleFactor] * factor autoFits:autoFits];
 }
 
 - (void)removeLoupeWindow {
@@ -4925,7 +4924,7 @@ static inline NSCursor *resizeCursor(NSInteger angle, BOOL single) {
         NSRect rect = [self convertRect:[self convertRect:selRect fromView:[self documentView]] toPage:page];
         
         [self zoomToRect:rect onPage:page];
-    } else if (dragged == NO && [self autoScales] == NO) {
+    } else if (dragged == NO && [self autoScales] == NO && [theEvent isSyntheticClick] == NO) {
         [self setAutoScales:YES];
         [self setAutoScales:NO];
     }

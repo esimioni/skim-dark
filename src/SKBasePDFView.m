@@ -79,7 +79,7 @@ static char SKBasePDFViewDefaultsObservationContext;
 
 static inline NSArray *defaultKeysToObserve() {
     if (@available(macOS 10.14, *))
-        return @[SKInvertColorsInDarkModeKey, SKSepiaToneKey, SKWhitePointKey, SKInvertedColorsBackgroundWhiteKey, SKInvertedColorsTextBlackKey];
+        return @[SKInvertColorsInDarkModeKey, SKSepiaToneKey, SKWhitePointKey];
     else
         return @[SKSepiaToneKey, SKWhitePointKey];
 }
@@ -91,15 +91,22 @@ static inline NSArray *defaultKeysToObserve() {
     NSScrollView *scrollView = [self embeddedScrollView];
     
     if (@available(macOS 10.14, *)) {
+        bgView = [[scrollView subviews] firstObject];
+        if ([[bgView className] containsString:@"Background"] == NO)
+            bgView = nil;
+        
         [self setAppearance:nil];
         [[scrollView contentView] setAppearance:[NSAppearance appearanceNamed:NSAppearanceNameAqua]];
-        if ([[NSUserDefaults standardUserDefaults] boolForKey:SKInvertColorsInDarkModeKey])
+        if (bgView == nil && [[NSUserDefaults standardUserDefaults] boolForKey:SKInvertColorsInDarkModeKey])
             [scrollView setAppearance:[NSAppearance appearanceNamed:NSAppearanceNameAqua]];
         
         [self handleScrollerStyleChangedNotification:nil];
         
         [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(handleScrollerStyleChangedNotification:)
                                                          name:NSPreferredScrollerStyleDidChangeNotification object:nil];
+        
+        if (bgView)
+            [bgView setContentFilters:SKInvertedColorEffectFilters()];
     }
     
     [scrollView setContentFilters:SKColorEffectFilters()];
@@ -143,7 +150,9 @@ static inline NSArray *defaultKeysToObserve() {
 - (void)colorFiltersDidChange {
     NSScrollView *scrollView = [self embeddedScrollView];
     if (@available(macOS 10.14, *)) {
-        if ([[NSUserDefaults standardUserDefaults] boolForKey:SKInvertColorsInDarkModeKey])
+        if (bgView)
+            [bgView setContentFilters:SKInvertedColorEffectFilters()];
+        else if ([[NSUserDefaults standardUserDefaults] boolForKey:SKInvertColorsInDarkModeKey])
             [scrollView setAppearance:[NSAppearance appearanceNamed:NSAppearanceNameAqua]];
         else
             [scrollView setAppearance:nil];
@@ -152,10 +161,14 @@ static inline NSArray *defaultKeysToObserve() {
 }
 
 - (void)viewDidChangeEffectiveAppearance {
-    if (@available(macOS 10.14, *))
+    if (@available(macOS 10.14, *)) {
         [super viewDidChangeEffectiveAppearance];
-    if ([[NSUserDefaults standardUserDefaults] boolForKey:SKInvertColorsInDarkModeKey])
-        [[self embeddedScrollView] setContentFilters:SKColorEffectFilters()];
+        if ([[NSUserDefaults standardUserDefaults] boolForKey:SKInvertColorsInDarkModeKey]) {
+            [[self embeddedScrollView] setContentFilters:SKColorEffectFilters()];
+            if (bgView)
+                [bgView setContentFilters:SKInvertedColorEffectFilters()];
+        }
+    }
 }
 
 - (void)handleScrollerStyleChangedNotification:(NSNotification *)notification {
@@ -206,7 +219,7 @@ static inline NSArray *defaultKeysToObserve() {
 
 - (BOOL)canGoBack {
     BOOL canGoBack = [super canGoBack];
-    if (minHistoryIndex > 0) {
+    if (canGoBack && minHistoryIndex > 0) {
         if ([self respondsToSelector:@selector(currentHistoryIndex)]) {
             canGoBack = minHistoryIndex < [self currentHistoryIndex];
         } else {
@@ -233,14 +246,16 @@ static inline NSArray *defaultKeysToObserve() {
 #pragma mark Responding overrides
 
 - (BOOL)respondsToSelector:(SEL)aSelector {
-    return aSelector != @selector(printDocument:) && [super respondsToSelector:aSelector];
+    if (aSelector == @selector(printDocument:))
+        return NO;
+    else if (aSelector == @selector(scrollPageUp:) || aSelector == @selector(scrollPageDown:) || aSelector == @selector(scrollLineUp:) || aSelector == @selector(scrollLineDown:))
+        return [PDFView instancesRespondToSelector:aSelector];
+    else
+        return [super respondsToSelector:aSelector];
 }
 
 // we don't want to steal the printDocument: action from the responder chain
 - (void)printDocument:(id)sender{}
-
-// PDFView has duplicated key equivalents for Cmd-+/- as well as Opt-Cmd-+/-, which is totoally unnecessary and harmful
-- (BOOL)performKeyEquivalent:(NSEvent *)theEvent { return NO; }
 
 #pragma mark Bug fixes
 
@@ -265,7 +280,7 @@ static inline NSArray *defaultKeysToObserve() {
     }
 }
 
-- (void)horizontallyGoToPage:(PDFPage *)page {
+- (void)horizontallyGoToPage:(PDFPage *)page action:(SEL)action {
     if (page == [self currentPage])
         return;
     NSScrollView *scrollView = [self embeddedScrollView];
@@ -279,17 +294,26 @@ static inline NSArray *defaultKeysToObserve() {
     if ([self displaysPageBreaks])
         margin = [self pageBreakMargins].left;
     bounds.origin.x = fmin(fmax(fmin(NSMidX(pageBounds) - 0.5 * NSWidth(bounds), NSMinX(pageBounds) - margin), NSMinX(docRect)), NSMaxX(docRect) - NSWidth(bounds));
-    [self goToPage:page];
+    if (action == @selector(goToPreviousPage:))
+        [super goToPreviousPage:nil];
+    else if (action == @selector(goToNextPage:))
+        [super goToNextPage:nil];
+    else if (action == @selector(goToFirstPage:))
+        [super goToFirstPage:nil];
+    else if (action == @selector(goToLastPage:))
+        [super goToLastPage:nil];
+    else
+        [self goToPage:page];
     [clipView scrollToPoint:bounds.origin];
     [scrollView reflectScrolledClipView:clipView];
 }
 
-- (void)scrollToPage:(PDFPage *)page mode:(PDFDisplayMode)mode {
+- (void)scrollToPage:(PDFPage *)page horizontally:(BOOL)horizontally vertically:(BOOL)vertically {
     NSScrollView *scrollView = [self embeddedScrollView];
     NSRect pageRect = [self convertRect:[page boundsForBox:[self displayBox]] fromPage:page];
     NSPoint center = SKCenterPoint([self bounds]);
-    BOOL vertically = (mode & kPDFDisplaySinglePageContinuous) && (NSMinY(pageRect) > center.y - 0.5 * [scrollView contentInsets].top || NSMaxY(pageRect) < center.y);
-    BOOL horizontally = (mode & kPDFDisplayTwoUp) && (NSMinX(pageRect) > center.x || NSMaxX(pageRect) < center.x);
+    vertically = vertically && (NSMinY(pageRect) > center.y - 0.5 * [scrollView contentInsets].top || NSMaxY(pageRect) < center.y);
+    horizontally = horizontally && (NSMinX(pageRect) > center.x || NSMaxX(pageRect) < center.x);
     if (vertically == NO && horizontally == NO)
         return;
     NSClipView *clipView = [scrollView contentView];
@@ -323,7 +347,8 @@ static inline NSArray *defaultKeysToObserve() {
     [scrollView reflectScrolledClipView:clipView];
 }
 
-- (void)verticallyScrollToTop {
+
+- (void)verticallyScrollToTop:(BOOL)toTop {
     NSScrollView *scrollView = [self embeddedScrollView];
     NSClipView *clipView = [scrollView contentView];
     NSRect bounds = [clipView bounds];
@@ -331,26 +356,12 @@ static inline NSArray *defaultKeysToObserve() {
     NSRect docRect = [[scrollView documentView] frame];
     if (NSHeight(docRect) <= NSHeight(bounds) - inset)
         return;
-    if ([clipView isFlipped])
+    if (toTop == NO)
+        inset = 0.0;
+    if ([clipView isFlipped] == toTop)
         bounds.origin.y = NSMinY(docRect) - inset;
     else
         bounds.origin.y = NSMaxY(docRect) - NSHeight(bounds) + inset;
-    [clipView scrollToPoint:bounds.origin];
-    [scrollView reflectScrolledClipView:clipView];
-}
-
-- (void)verticallyScrollToBottom {
-    NSScrollView *scrollView = [self embeddedScrollView];
-    NSClipView *clipView = [scrollView contentView];
-    NSRect bounds = [clipView bounds];
-    CGFloat inset = [clipView contentInsets].top;
-    NSRect docRect = [[scrollView documentView] frame];
-    if (NSHeight(docRect) <= NSHeight(bounds) - inset)
-        return;
-    if ([clipView isFlipped])
-        bounds.origin.y = NSMaxY(docRect) - NSHeight(bounds);
-    else
-        bounds.origin.y = NSMinY(docRect);
     [clipView scrollToPoint:bounds.origin];
     [scrollView reflectScrolledClipView:clipView];
 }
@@ -361,15 +372,15 @@ static inline NSArray *defaultKeysToObserve() {
         [super goToPreviousPage:sender];
     } else if (displayMode == kPDFDisplaySinglePageContinuous && [self displayDirection]) {
         PDFDocument *doc = [self document];
-        [self horizontallyGoToPage:[doc pageAtIndex:[doc indexForPage:[self currentPage]] - 1]];
+        [self horizontallyGoToPage:[doc pageAtIndex:[doc indexForPage:[self currentPage]] - 1] action:_cmd];
     } else {
         PDFDocument *doc = [self document];
         NSUInteger i = [doc indexForPage:[self currentPage]];
-        if (displayMode == kPDFDisplayTwoUpContinuous && (i > 1 || [self displaysAsBook] == NO))
+        if (displayMode == kPDFDisplayTwoUpContinuous && (i > 1 || (i == 1 && [self displaysAsBook] == NO)))
             --i;
         [super goToPreviousPage:sender];
         if (i-- > 0)
-            [self scrollToPage:[doc pageAtIndex:i] mode:kPDFDisplaySinglePageContinuous];
+            [self scrollToPage:[doc pageAtIndex:i] horizontally:NO vertically:YES];
     }
 }
 
@@ -379,7 +390,7 @@ static inline NSArray *defaultKeysToObserve() {
         [super goToNextPage:sender];
     } else if (displayMode == kPDFDisplaySinglePageContinuous && [self displayDirection]) {
         PDFDocument *doc = [self document];
-        [self horizontallyGoToPage:[doc pageAtIndex:[doc indexForPage:[self currentPage]] + 1]];
+        [self horizontallyGoToPage:[doc pageAtIndex:[doc indexForPage:[self currentPage]] + 1] action:_cmd];
     } else {
         PDFDocument *doc = [self document];
         NSUInteger i = [doc indexForPage:[self currentPage]];
@@ -387,25 +398,23 @@ static inline NSArray *defaultKeysToObserve() {
             ++i;
         [super goToNextPage:sender];
         if (++i  < [doc pageCount])
-            [self scrollToPage:[doc pageAtIndex:i] mode:kPDFDisplaySinglePageContinuous];
+            [self scrollToPage:[doc pageAtIndex:i] horizontally:NO vertically:YES];
     }
 }
 
 - (void)goToFirstPage:(id)sender {
-    PDFDisplayMode displayMode = [self displayMode];
-    if (displayMode == kPDFDisplaySinglePageContinuous && [self displayDirection] && [self canGoToFirstPage]) {
+    if ([self displayMode] == kPDFDisplaySinglePageContinuous && [self displayDirection] && [self canGoToFirstPage]) {
         PDFDocument *doc = [self document];
-        [self horizontallyGoToPage:[doc pageAtIndex:0]];
+        [self horizontallyGoToPage:[doc pageAtIndex:0] action:_cmd];
     } else {
         [super goToFirstPage:sender];
     }
 }
 
 - (void)goToLastPage:(id)sender {
-    PDFDisplayMode displayMode = [self displayMode];
-    if (displayMode == kPDFDisplaySinglePageContinuous && [self displayDirection] && [self canGoToLastPage]) {
+    if ([self displayMode] == kPDFDisplaySinglePageContinuous && [self displayDirection] && [self canGoToLastPage]) {
         PDFDocument *doc = [self document];
-        [self horizontallyGoToPage:[doc pageAtIndex:[doc pageCount] - 1]];
+        [self horizontallyGoToPage:[doc pageAtIndex:[doc pageCount] - 1] action:_cmd];
     } else {
         [super goToLastPage:sender];
     }
@@ -414,11 +423,11 @@ static inline NSArray *defaultKeysToObserve() {
 - (void)goAndScrollToPage:(PDFPage *)page {
     PDFDisplayMode displayMode = [self displayMode];
     if (displayMode == kPDFDisplaySinglePageContinuous && [self displayDirection]) {
-        [self horizontallyGoToPage:page];
+        [self horizontallyGoToPage:page action:NULL];
     } else {
         [self goToPage:page];
         if (displayMode != kPDFDisplaySinglePage)
-            [self scrollToPage:page mode:displayMode];
+            [self scrollToPage:page horizontally:(displayMode & kPDFDisplayTwoUp) != 0 vertically:(displayMode & kPDFDisplaySinglePageContinuous) != 0];
    }
 }
 
@@ -439,8 +448,8 @@ static inline NSArray *defaultKeysToObserve() {
             [clipView scrollToPoint:bounds.origin];
             [scrollView reflectScrolledClipView:clipView];
         }
-    } else if ([self displayDirection] == kPDFDisplayDirectionVertical && ([self displayMode] & kPDFDisplaySinglePageContinuous)) {
-        [self scrollToPage:page mode:kPDFDisplaySinglePageContinuous];
+    } else if (([self displayMode] & kPDFDisplaySinglePageContinuous)) {
+        [self scrollToPage:page horizontally:[self displayDirection] == kPDFDisplayDirectionHorizontal vertically:[self displayDirection] == kPDFDisplayDirectionVertical];
     }
 }
 
@@ -452,167 +461,133 @@ static inline NSArray *defaultKeysToObserve() {
 }
 
 - (void)keyDown:(NSEvent *)event {
-    unichar ch = [event firstCharacter];
-    if (ch == NSPageDownFunctionKey || ch == NSDownArrowFunctionKey)
-        keyDirection = 1;
-    else if (ch == NSPageUpFunctionKey || ch == NSUpArrowFunctionKey)
-        keyDirection = -1;
-    else if (ch == SKSpaceCharacter)
-        keyDirection = ([event modifierFlags] & NSEventModifierFlagShift) ? -1 : 1;
+    if ([self displayDirection] || ([self displayMode] & kPDFDisplaySinglePageContinuous) == 0) {
+        unichar ch = [event firstCharacter];
+        if (ch == NSPageDownFunctionKey || ch == NSDownArrowFunctionKey)
+            keyDirection = 1;
+        else if (ch == NSPageUpFunctionKey || ch == NSUpArrowFunctionKey)
+            keyDirection = -1;
+        else if (ch == SKSpaceCharacter)
+            keyDirection = ([event modifierFlags] & NSEventModifierFlagShift) ? -1 : 1;
+    }
     [super keyDown:event];
     keyDirection = 0;
 }
 
-// PDFView binds PageDown to scrollPageUp: and ArrowDown to scrollPageUp: and v.v. (wrong!)
+// PDFView binds PageDown to scrollPageUp: and ArrowDown to scrollLineUp: and v.v. (wrong!)
 // the clipView is not flipped (wrong!)
 // ... at least until macOS 15, but macOS 26 seems to scroll in the wrong direction
 
-- (void)scrollPageUp:(id)sender {
-    NSScrollView *scrollView = nil;
-    NSClipView *clipView = nil;
-    NSRect bounds = NSZeroRect;
+- (void)scrollPageWithSelector:(SEL)aSelector {
+    NSScrollView *scrollView = [self embeddedScrollView];
+    NSClipView *clipView = [scrollView contentView];
+    NSRect bounds = [clipView bounds];
     NSUInteger pageIndex = NSNotFound;
+    BOOL canNavigate = NO;
     PDFDisplayMode displayMode = [self displayMode];
     
+    // Apple scrolls by too much, so correct for it
     if ((displayMode & kPDFDisplaySinglePageContinuous) == 0) {
-        // Apple scrolls to the bottom of the next page rather than the top
         pageIndex = [[self currentPage] pageIndex];
-    } else if (displayMode == kPDFDisplayTwoUpContinuous || [self displayDirection] == kPDFDisplayDirectionVertical) {
-        // Apple scrolls by too much, so correct for it
-        scrollView = [self embeddedScrollView];
-        clipView = [scrollView contentView];
-        bounds = [clipView bounds];
-    } else if ((keyDirection == -1 ? [self canGoToPreviousPage] : keyDirection == 1 ? [self canGoToNextPage] : NO)) {
-        clipView = [[self embeddedScrollView] contentView];
-        bounds = [clipView bounds];
+        if (@available(macOS 27.0, *))
+            canNavigate = (keyDirection == 1 ? [self canGoToNextPage] : keyDirection == -1 ? [self canGoToPreviousPage] : NO);
+    } else if (displayMode == kPDFDisplaySinglePageContinuous && [self displayDirection]) {
+        canNavigate = (keyDirection == 1 ? [self canGoToNextPage] : keyDirection == -1 ? [self canGoToPreviousPage] : NO);
     }
     
     // always call super, as it also updates the current page
-    [super scrollPageUp:sender];
+    if (aSelector == @selector(scrollPageUp:))
+        [super scrollPageUp:nil];
+    else if (aSelector == @selector(scrollPageDown:))
+        [super scrollPageDown:nil];
     
-    if (scrollView) {
-        CGFloat inset = [clipView contentInsets].top;
-        CGFloat height = NSHeight(bounds) - inset;
-        CGFloat offset = fmax(height - [scrollView verticalPageScroll], 0.5 * height);
-        CGFloat scroll = NSMinY([clipView bounds]) - NSMinY(bounds);
-        // check whether we have scrolled and in which direction
-        // consider all implementation details as they are wrong and can change
-        if ([clipView isFlipped] == NO)
-            inset = 0.0;
-        if (scroll < -offset)
-            bounds.origin.y = fmax(NSMinY([[scrollView documentView] frame]) - inset, NSMinY(bounds) - offset);
-        else if (scroll > offset)
-            bounds.origin.y = fmin(NSMaxY([[scrollView documentView] frame]) - height - inset, NSMinY(bounds) + offset);
-        else
-            return;
-        [clipView scrollToPoint:bounds.origin];
-        [scrollView reflectScrolledClipView:clipView];
-    } else if (pageIndex != NSNotFound) {
+    if (pageIndex != NSNotFound) {
         // check whether we jumped pages
         NSUInteger currentPageIndex = [[self currentPage] pageIndex];
-        if (currentPageIndex > pageIndex)
-            [self verticallyScrollToTop];
-        else if (currentPageIndex < pageIndex)
-            [self verticallyScrollToBottom];
-    } else if (clipView && fabs(NSMinY([clipView bounds]) - NSMinY(bounds)) <= 0.0) {
-        if (keyDirection == -1) {
-            [self goToPreviousPage:sender];
-            [self verticallyScrollToBottom];
-        } else {
-            [self goToNextPage:sender];
-            [self verticallyScrollToTop];
+        if (currentPageIndex != pageIndex) {
+            // Apple scrolls to the bottom of the next page rather than the top
+            // or the top of the previous page rather than the bottom
+            [self verticallyScrollToTop:currentPageIndex > pageIndex];
+            return;
         }
+    }
+    
+    NSPoint origin = [clipView bounds].origin;
+    CGFloat scroll = origin.y - NSMinY(bounds);
+    CGFloat offset = NSHeight(bounds) - [clipView contentInsets].top;
+    if (offset <= 2.0 || fabs(origin.x - NSMinX(bounds)) > 2.0)
+        return;
+    offset = fmax(offset - [scrollView verticalPageScroll], 0.5 * offset);
+    // check whether we have scrolled too much, as Apple does, and in which direction
+    if (fabs(scroll) > offset) {
+        // consider both directions as this is wrong and can change
+        // this cannot overshoot past the documentView when scroll does not overshoot
+        bounds.origin.y += scroll < 0.0 ? -offset : offset;
+        [clipView scrollToPoint:bounds.origin];
+        [scrollView reflectScrolledClipView:clipView];
+    } else if (canNavigate && NSEqualPoints(origin, bounds.origin)) {
+        // Apple does not navigate in horizontal mode or in non-scrolling mode on macOS 27
+        if (keyDirection == 1)
+            [self goToNextPage:nil];
+        else
+            [self goToPreviousPage:nil];
+        [self verticallyScrollToTop:keyDirection == 1];
     }
 }
 
+- (void)scrollPageUp:(id)sender {
+    [self scrollPageWithSelector:_cmd];
+}
+
 - (void)scrollPageDown:(id)sender {
-    NSScrollView *scrollView = nil;
+    [self scrollPageWithSelector:_cmd];
+}
+
+- (void)scrollLineWithSelector:(SEL)aSelector {
     NSClipView *clipView = nil;
-    NSRect bounds = NSZeroRect;
+    NSPoint origin = NSZeroPoint;
+    BOOL canNavigate = NO;
     NSUInteger pageIndex = NSNotFound;
     PDFDisplayMode displayMode = [self displayMode];
     
     if ((displayMode & kPDFDisplaySinglePageContinuous) == 0) {
-        // Apple scrolls to the top of the next page rather than the bottom
         pageIndex = [[self currentPage] pageIndex];
-    } else if (displayMode == kPDFDisplayTwoUpContinuous || [self displayDirection] == kPDFDisplayDirectionVertical) {
-        // Apple scrolls by too much, so correct for it
-        scrollView = [self embeddedScrollView];
-        clipView = [scrollView contentView];
-        bounds = [clipView bounds];
-    } else if ((keyDirection == 1 ? [self canGoToNextPage] : keyDirection == -1 ? [self canGoToPreviousPage] : NO)) {
-        clipView = [[self embeddedScrollView] contentView];
-        bounds = [clipView bounds];
+        if (@available(macOS 27.0, *)) {
+            clipView = [[self embeddedScrollView] contentView];
+            origin = [clipView bounds].origin;
+            canNavigate = (keyDirection == 1 ? [self canGoToNextPage] : keyDirection == -1 ? [self canGoToPreviousPage] : NO);
+        }
     }
     
-    // always call super, as it also updates the current page
-    [super scrollPageDown:sender];
+    if (aSelector == @selector(scrollLineUp:))
+        [super scrollLineUp:nil];
+    else if (aSelector == @selector(scrollLineDown:))
+        [super scrollLineDown:nil];
     
-    if (scrollView) {
-        CGFloat inset = [clipView contentInsets].top;
-        CGFloat height = NSHeight(bounds) - inset;
-        CGFloat offset = fmax(height - [scrollView verticalPageScroll], 0.5 * height);
-        CGFloat scroll = NSMinY([clipView bounds]) - NSMinY(bounds);
-        // check whether we have scrolled and in which direction
-        // consider all implementation details as they are wrong and can change
-        if ([clipView isFlipped] == NO)
-            inset = 0.0;
-        if (scroll > offset)
-            bounds.origin.y = fmin(NSMaxY([[scrollView documentView] frame]) - height - inset, NSMinY(bounds) + offset);
-        else if (scroll < -offset)
-            bounds.origin.y = fmax(NSMinY([[scrollView documentView] frame]) - inset, NSMinY(bounds) - offset);
-        else
-            return;
-        [clipView scrollToPoint:bounds.origin];
-        [scrollView reflectScrolledClipView:clipView];
-    } else if (pageIndex != NSNotFound) {
+    if (pageIndex != NSNotFound) {
+        // Apple scrolls to the bottom of the next page rather than the top
+        // or the top of the previous page rather than the bottom
         // check whether we jumped pages
         NSUInteger currentPageIndex = [[self currentPage] pageIndex];
-        if (currentPageIndex < pageIndex)
-            [self verticallyScrollToBottom];
-        else if (currentPageIndex > pageIndex)
-            [self verticallyScrollToTop];
-    } else if (clipView && fabs(NSMinY([clipView bounds]) - NSMinY(bounds)) <= 0.0) {
-        if (keyDirection == 1) {
-            [self goToNextPage:sender];
-            [self verticallyScrollToTop];
-        } else {
-            [self goToPreviousPage:sender];
-            [self verticallyScrollToBottom];
+        if (currentPageIndex != pageIndex) {
+            [self verticallyScrollToTop:currentPageIndex > pageIndex];
+        } else if (canNavigate && NSEqualPoints([clipView bounds].origin, origin)) {
+            // Apple does not navigate in non-scrolling mode on macOS 27
+            if (keyDirection == 1)
+                [self goToNextPage:nil];
+            else
+                [self goToPreviousPage:nil];
+            [self verticallyScrollToTop:keyDirection == 1];
         }
     }
 }
 
 - (void)scrollLineUp:(id)sender {
-    NSUInteger pageIndex = ([self displayMode] & kPDFDisplaySinglePageContinuous) ? NSNotFound : [[self currentPage] pageIndex];
-    
-    [super scrollLineUp:sender];
-    
-    if (pageIndex != NSNotFound) {
-        // Apple scrolls to the bottom of the next page rather than the top
-        // check whether we jumped pages
-        NSUInteger currentPageIndex = [[self currentPage] pageIndex];
-        if (currentPageIndex > pageIndex)
-            [self verticallyScrollToTop];
-        else if (currentPageIndex < pageIndex)
-            [self verticallyScrollToBottom];
-    }
+    [self scrollLineWithSelector:_cmd];
 }
 
 - (void)scrollLineDown:(id)sender {
-    NSUInteger pageIndex = ([self displayMode] & kPDFDisplaySinglePageContinuous) ? NSNotFound : [[self currentPage] pageIndex];
-    
-    [super scrollLineDown:sender];
-    
-    if (pageIndex != NSNotFound) {
-        // Apple scrolls to the top of the next page rather than the bottom
-        // check whether we jumped pages
-        NSUInteger currentPageIndex = [[self currentPage] pageIndex];
-        if (currentPageIndex < pageIndex)
-            [self verticallyScrollToBottom];
-        else if (currentPageIndex > pageIndex)
-            [self verticallyScrollToTop];
-    }
+    [self scrollLineWithSelector:_cmd];
 }
 
 @end

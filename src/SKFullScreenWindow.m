@@ -37,6 +37,7 @@
  */
 
 #import "SKFullScreenWindow.h"
+#import "SKMainWindowController_Actions.h"
 
 @implementation SKFullScreenWindow
 
@@ -63,6 +64,27 @@
 - (void)cancelOperation:(id)sender {
     // for some reason this action method is not passed on to the window controller, so we do this ourselves
     [[self windowController] tryToPerform:_cmd with:self];
+}
+
+- (void)performClose:(id)sender {
+    if ([self delegate] == nil || [[self windowController] respondsToSelector:@selector(togglePresentation:)] == NO) {
+        NSBeep();
+        return;
+    }
+    if ([[self delegate] respondsToSelector:@selector(windowShouldClose:)] && [[self delegate] windowShouldClose:self] == NO) {
+        NSBeep();
+        return;
+    }
+    [[self windowController] tryToPerform:@selector(togglePresentation:) with:self];
+}
+
+- (BOOL)validateMenuItem:(NSMenuItem *)menuItem {
+    SEL action = [menuItem action];
+    if (action == @selector(performClose:))
+        return [self delegate] && [[self windowController] respondsToSelector:@selector(togglePresentation:)];
+    else if (action == @selector(performZoom:))
+        return NO;
+    return [super validateMenuItem:menuItem];
 }
 
 @end

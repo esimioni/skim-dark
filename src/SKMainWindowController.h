@@ -204,7 +204,7 @@ extern NSNotificationName const SKMainWindowControllerDidShowOrHideOverviewNotif
 
 - (SKTransitionController *)transitionControllerCreating:(BOOL)create;
 
-- (void)showSnapshotAtPageNumber:(NSInteger)pageNum forRect:(NSRect)rect scaleFactor:(CGFloat)scaleFactor autoFits:(BOOL)autoFits;
+- (SKSnapshotWindowController *)makeSnapshot;
 - (void)showSnapshotsWithSetups:(NSArray<NSDictionary<NSString *, id> *> *)setups;
 - (void)showNote:(PDFAnnotation *)annotation;
 
@@ -258,7 +258,7 @@ extern NSNotificationName const SKMainWindowControllerDidShowOrHideOverviewNotif
 
 @property (nonatomic, readonly) BOOL displaysFindPane;
 @property (nonatomic, readonly) BOOL leftSidePaneIsOpen, rightSidePaneIsOpen;
-@property (nonatomic, strong) NSNumber *leftSideWidth, *rightSideWidth;
+@property (nonatomic) CGFloat leftSideWidth, rightSideWidth;
 
 @property (nonatomic, nullable, readonly) NSMenu *notesMenu;
 

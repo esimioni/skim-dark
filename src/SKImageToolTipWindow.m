@@ -55,6 +55,7 @@
 #define DEFAULT_SCALE           -2.0
 
 #define SKToolTipScaleKey @"SKToolTipScale"
+#define SKToolTipAutoHideTimeIntervalKey @"SKToolTipAutoHideTimeInterval"
 
 @implementation SKImageToolTipWindow
 
@@ -72,6 +73,7 @@ static SKImageToolTipWindow *sharedToolTipWindow = nil;
     if (sharedToolTipWindow) NSLog(@"Attempt to allocate second instance of %@", self);
     self = [super initWithContentRect:contentRect];
     if (self) {
+        NSNumber *timeInterval = [[NSUserDefaults standardUserDefaults] objectForKey:SKToolTipAutoHideTimeIntervalKey];
         [self setHidesOnDeactivate:NO];
         [self setIgnoresMouseEvents:YES];
         [self setBackgroundColor:[NSColor whiteColor]];
@@ -79,7 +81,7 @@ static SKImageToolTipWindow *sharedToolTipWindow = nil;
         [self setHasShadow:YES];
         [self setLevel:WINDOW_LEVEL];
         [self setDefaultAlphaValue:ALPHA_VALUE];
-        [self setAutoHideTimeInterval:AUTO_HIDE_TIME_INTERVAL];
+        [self setAutoHideTimeInterval:timeInterval ? [timeInterval doubleValue] : AUTO_HIDE_TIME_INTERVAL];
         context = nil;
         point = NSZeroPoint;
         image = nil;

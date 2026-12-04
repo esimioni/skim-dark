@@ -61,6 +61,7 @@
 #define BOOKMARK_KEY    @"bookmark"
 #define TYPE_KEY        @"type"
 #define SNAPSHOTS_KEY   @"snapshots"
+#define SCROLLPOINT_KEY @"scrollPoint"
 
 #define SKUTTypeFolder (__bridge NSString *)kUTTypeFolder
 
@@ -69,17 +70,20 @@
 
 @interface SKFileBookmark : SKBookmark {
     SKAlias *alias;
+    NSURL *cachedFileURL;
     NSString *label;
     NSUInteger pageIndex;
     NSDictionary *setup;
 }
-- (nullable instancetype)initWithURL:(NSURL *)aURL pageIndex:(NSUInteger)aPageIndex snapshots:(nullable NSArray<NSDictionary<NSString *, id> *> *)aSnapshots label:(nullable NSString *)aLabel;
+- (instancetype)initWithURL:(NSURL *)aURL pageIndex:(NSUInteger)aPageIndex snapshots:(NSArray *)aSnapshots label:(NSString *)aLabel;
+- (instancetype)initWithSetup:(NSDictionary *)aSetupDict label:(NSString *)aLabel;
 @end
 
 @interface SKFolderBookmark : SKBookmark {
     NSString *label;
     NSMutableArray *children;
 }
+- (instancetype)initWithChildren:(NSArray *)aChildren label:(NSString *)aLabel;
 @end
 
 @interface SKRootBookmark : SKFolderBookmark
@@ -96,7 +100,7 @@
 @implementation SKBookmark
 
 @synthesize parent;
-@dynamic properties, bookmarkType, label, icon, alternateIcon, fileURL, fileURLToOpen, fileDescription, toolTip, pageIndex, pageNumber, hasSetup, snapshots, tabs, containingBookmarks, children, countOfChildren, scriptingParent, entireContents, bookmarks, expanded, skimURL;
+@dynamic properties, bookmarkType, label, icon, alternateIcon, fileURL, fileURLToOpen, fileDescription, toolTip, pageIndex, pageNumber, setup, snapshots, tabs, containingBookmarks, children, countOfChildren, scriptingParent, entireContents, bookmarks, expanded, skimURL;
 
 static Class SKBookmarkClass = Nil;
 
@@ -130,7 +134,7 @@ static Class SKBookmarkClass = Nil;
         NSString *label = nil;
         [url getResourceValue:&label forKey:NSURLLocalizedNameKey error:NULL];
         if ([[NSWorkspace sharedWorkspace] type:fileType conformsToType:SKUTTypeFolder]) {
-            NSArray *children = [self bookmarksForURLs:[fm contentsOfDirectoryAtURL:url includingPropertiesForKeys:@[] options:NSDirectoryEnumerationSkipsHiddenFiles error:NULL]];
+            NSArray *children = [self bookmarksForURLs:[fm contentsOfDirectoryAtURL:url includingPropertiesForKeys:nil options:NSDirectoryEnumerationSkipsHiddenFiles error:NULL]];
             if ([children count] && (bookmark = [[self alloc] initFolderWithChildren:children label:label])) {
                 [array addObject:bookmark];
             }
@@ -188,7 +192,7 @@ static Class SKBookmarkClass = Nil;
     return [[SKBookmark alloc] initWithProperties:[self properties]];
 }
 
-- (NSDictionary *)properties { return nil; }
+- (NSDictionary *)properties { return @{}; }
 
 - (SKBookmarkType)bookmarkType { return SKBookmarkTypeSeparator; }
 
@@ -212,7 +216,7 @@ static Class SKBookmarkClass = Nil;
 - (NSURL *)previewItemURL { return [self fileURL]; }
 - (NSString *)previewItemTitle { return [self label]; }
 
-- (BOOL)hasSetup { return NO; }
+- (NSDictionary *)setup { return nil; }
 
 - (NSArray *)snapshots { return nil; }
 - (NSString *)tabs { return nil; }
@@ -251,24 +255,22 @@ static Class SKBookmarkClass = Nil;
 
 - (NSArray *)entireContents { return nil; }
 
-- (BOOL)isExpanded {
-    return [[SKBookmarkController sharedBookmarkController] isBookmarkExpanded:self];
-}
+- (BOOL)isExpanded { return NO; }
 
-- (void)setExpanded:(BOOL)flag {
-    [[SKBookmarkController sharedBookmarkController] setExpanded:flag forBookmark:self];
-}
+- (void)setExpanded:(BOOL)flag {}
 
 - (NSArray *)bookmarks {
     return [self children];
 }
 
 - (void)insertObject:(SKBookmark *)bookmark inBookmarksAtIndex:(NSUInteger)anIndex {
-    [[SKBookmarkController sharedBookmarkController] insertBookmark:bookmark atIndex:anIndex ofBookmark:self animate:NO];
+    [[NSScriptCommand currentCommand] setScriptErrorNumber:NSReceiversCantHandleCommandScriptError];
+    [[NSScriptCommand currentCommand] setScriptErrorString:@"Invalid container for bookmark."];
 }
 
 - (void)removeObjectFromBookmarksAtIndex:(NSUInteger)anIndex {
-    [[SKBookmarkController sharedBookmarkController] removeBookmarkAtIndex:anIndex ofBookmark:self animate:NO];
+    [[NSScriptCommand currentCommand] setScriptErrorNumber:NSReceiversCantHandleCommandScriptError];
+    [[NSScriptCommand currentCommand] setScriptErrorString:@"Invalid container for bookmark."];
 }
 
 - (id)newScriptingObjectOfClass:(Class)objectClass forValueForKey:(NSString *)key withContentsValue:(id)contentsValue properties:(NSDictionary *)properties {
@@ -316,6 +318,8 @@ static Class SKBookmarkClass = Nil;
     return url;
 }
 
+- (BOOL)hasFileURL:(NSURL *)fileURL { return NO; }
+
 @end
 
 #pragma mark -
@@ -334,16 +338,12 @@ static Class SKBookmarkClass = Nil;
     return (id)[[SKFileBookmark alloc] initWithURL:aURL pageIndex:aPageIndex snapshots:aSnapshots label:nil];
 }
 
-- (instancetype)initWithURL:(NSURL *)aURL pageIndex:(NSUInteger)aPageIndex snapshots:(NSArray *)aSnapshots label:(NSString *)aLabel {
-    return (id)[[SKFileBookmark alloc] initWithURL:aURL pageIndex:aPageIndex snapshots:aSnapshots label:aLabel];
-}
-
 - (instancetype)initWithSetup:(NSDictionary *)aSetupDict label:(NSString *)aLabel {
     return (id)[[SKFileBookmark alloc] initWithSetup:aSetupDict label:aLabel];
 }
 
 - (instancetype)initFolderWithChildren:(NSArray *)aChildren label:(NSString *)aLabel {
-    return (id)[[SKFolderBookmark alloc] initFolderWithChildren:aChildren label:aLabel];
+    return (id)[[SKFolderBookmark alloc] initWithChildren:aChildren label:aLabel];
 }
 
 - (instancetype)initRootWithChildrenProperties:(NSArray *)childrenProperties {
@@ -354,18 +354,18 @@ static Class SKBookmarkClass = Nil;
             [aChildren addObject:child];
         }
     }
-    return (id)[[SKRootBookmark alloc] initFolderWithChildren:aChildren label:NSLocalizedString(@"Bookmarks Menu", @"Menu item title")];
+    return (id)[[SKRootBookmark alloc] initWithChildren:aChildren label:NSLocalizedString(@"Bookmarks Menu", @"Menu item title")];
 }
 
 - (instancetype)initSessionWithSetups:(NSArray *)aSetupDicts label:(NSString *)aLabel {
     NSMutableArray *aChildren = [NSMutableArray array];
     SKBookmark *child;
     for (NSDictionary *setup in aSetupDicts) {
-        if ((child = [[SKBookmark alloc] initWithSetup:setup label:nil])) {
+        if ((child = [[SKBookmark alloc] initWithSetup:setup label:[setup objectForKey:LABEL_KEY]])) {
             [aChildren addObject:child];
         }
     }
-    return (id)[[SKSessionBookmark alloc] initFolderWithChildren:aChildren label:aLabel];
+    return (id)[[SKSessionBookmark alloc] initWithChildren:aChildren label:aLabel];
 }
 
 - (instancetype)initSeparator {
@@ -386,7 +386,7 @@ static Class SKBookmarkClass = Nil;
             } else
                 NSLog(@"Failed to read child bookmark: %@", dict);
         }
-        return (id)[[bookmarkClass alloc] initFolderWithChildren:newChildren label:[dictionary objectForKey:LABEL_KEY]];
+        return (id)[[bookmarkClass alloc] initWithChildren:newChildren label:[dictionary objectForKey:LABEL_KEY]];
     } else {
         return (id)[[SKFileBookmark alloc] initWithSetup:dictionary label:[dictionary objectForKey:LABEL_KEY]];
     }
@@ -472,25 +472,25 @@ static Class SKBookmarkClass = Nil;
 - (instancetype)initWithSetup:(NSDictionary *)aSetupDict label:(NSString *)aLabel {
     self = [super init];
     if (self) {
-        NSData *data;
-        if ((data = [aSetupDict objectForKey:ALIASDATA_KEY]))
-            alias = [[SKAlias alloc] initWithAliasData:data];
-        else if ((data = [aSetupDict objectForKey:BOOKMARK_KEY]))
+        NSData *data = [aSetupDict objectForKey:BOOKMARK_KEY];
+        if (data)
             alias = [[SKAlias alloc] initWithBookmarkData:data];
-        if (alias) {
-            NSNumber *pageIndexNumber = [aSetupDict objectForKey:PAGEINDEX_KEY];
-            pageIndex = pageIndexNumber ? [pageIndexNumber unsignedIntegerValue] : NSNotFound;
-            label = [aLabel copy];
-            if ([aSetupDict objectForKey:SKDocumentSetupWindowFrameKey]) {
-                setup = [aSetupDict mutableCopy];
-                [(NSMutableDictionary *)setup removeObjectsForKeys:@[ALIASDATA_KEY, BOOKMARK_KEY, PAGEINDEX_KEY, LABEL_KEY]];
-            } else if ([aSetupDict objectForKey:SNAPSHOTS_KEY]) {
-                setup = @{SNAPSHOTS_KEY:[aSetupDict objectForKey:SNAPSHOTS_KEY]};
-            } else {
-                setup = nil;
-            }
+        else if ((data = [aSetupDict objectForKey:ALIASDATA_KEY]))
+            alias = [[SKAlias alloc] initWithAliasData:data];
+        // do not return nil when alias is nil to have a complete session with valid tab indexes
+        NSNumber *pageIndexNumber = [aSetupDict objectForKey:PAGEINDEX_KEY];
+        pageIndex = pageIndexNumber ? [pageIndexNumber unsignedIntegerValue] : NSNotFound;
+        label = [aLabel copy];
+        if ([aSetupDict objectForKey:SKDocumentSetupWindowFrameKey]) {
+            NSMutableDictionary *mutSetupDict = [aSetupDict mutableCopy];
+            [mutSetupDict removeObjectsForKeys:@[TYPE_KEY, ALIASDATA_KEY, BOOKMARK_KEY, LABEL_KEY]];
+            if (pageIndexNumber && pageIndex == NSNotFound)
+                [mutSetupDict removeObjectForKey:PAGEINDEX_KEY];
+            setup = [mutSetupDict copy];
+        } else if ([aSetupDict objectForKey:SNAPSHOTS_KEY]) {
+            setup = @{SNAPSHOTS_KEY:[aSetupDict objectForKey:SNAPSHOTS_KEY]};
         } else {
-            self = nil;
+            setup = nil;
         }
     }
     return self;
@@ -503,9 +503,17 @@ static Class SKBookmarkClass = Nil;
 - (NSDictionary *)properties {
     NSMutableDictionary *properties = [NSMutableDictionary dictionaryWithDictionary:setup];
     NSData *data = [alias data];
-    NSString *dataKey = [alias isBookmark] ? BOOKMARK_KEY : ALIASDATA_KEY;
-    [properties removeObjectForKey:[dataKey isEqualToString:ALIASDATA_KEY] ? BOOKMARK_KEY : ALIASDATA_KEY];
-    [properties addEntriesFromDictionary:[NSDictionary dictionaryWithObjectsAndKeys:BOOKMARK_STRING, TYPE_KEY, data, dataKey, [NSNumber numberWithUnsignedInteger:pageIndex], PAGEINDEX_KEY, label, LABEL_KEY, nil]];
+    [properties removeObjectForKey:[alias isBookmark] ? ALIASDATA_KEY : BOOKMARK_KEY];
+    [properties setObject:BOOKMARK_STRING forKey:TYPE_KEY];
+    [properties setValue:data forKey:[alias isBookmark] ? BOOKMARK_KEY : ALIASDATA_KEY];
+    [properties setValue:label forKey:LABEL_KEY];
+    if (pageIndex != NSNotFound) {
+        [properties setObject:[NSNumber numberWithUnsignedInteger:pageIndex] forKey:PAGEINDEX_KEY];
+        if ([setup objectForKey:PAGEINDEX_KEY] && [[setup objectForKey:PAGEINDEX_KEY] unsignedIntegerValue] != pageIndex)
+            [properties removeObjectForKey:SCROLLPOINT_KEY];
+    } else {
+        [properties removeObjectForKey:PAGEINDEX_KEY];
+    }
     return properties;
 }
 
@@ -513,19 +521,38 @@ static Class SKBookmarkClass = Nil;
     return SKBookmarkTypeBookmark;
 }
 
+- (void)setCachedFileURL:(NSURL *)fileURL {
+    cachedFileURL = fileURL;
+    if (fileURL) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf setCachedFileURL:nil]; });
+    }
+}
+
 - (NSURL *)fileURL {
-    return [alias fileURLNoUI];
+    NSURL *fileURL = nil;
+    if (cachedFileURL == nil) {
+        fileURL = [alias fileURLNoUI];
+        [self setCachedFileURL:fileURL ?: (id)[NSNull null]];
+    } else if ([cachedFileURL isKindOfClass:[NSURL class]]) {
+        fileURL = cachedFileURL;
+    }
+    return fileURL;
 }
 
 - (void)setFileURL:(NSURL *)fileURL {
     SKAlias *newAlias = [[SKAlias alloc] initWithURL:fileURL];
     if (newAlias) {
         alias = newAlias;
+        cachedFileURL = nil;
     }
 }
 
 - (NSURL *)fileURLToOpen {
-    return [alias fileURL];
+    if ([cachedFileURL isKindOfClass:[NSURL class]])
+        return cachedFileURL;
+    else
+        return [alias fileURL];
 }
 
 - (NSString *)fileDescription {
@@ -537,9 +564,13 @@ static Class SKBookmarkClass = Nil;
 }
 
 - (NSImage *)icon {
+    NSString *type = nil;
     NSURL *fileURL = [self fileURL];
-    NSString *type = fileURL ? [[NSWorkspace  sharedWorkspace] typeOfFile:[fileURL path] error:NULL] : nil;
-    return [[self class] iconForFileType:type hasSetup:[self hasSetup]];
+    if (fileURL)
+        type = [[NSWorkspace sharedWorkspace] typeOfFile:[fileURL path] error:NULL];
+    else if ((type = [[alias resourceValueForKey:NSURLPathKey] pathExtension]))
+        type = CFBridgingRelease(UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, (__bridge CFStringRef)type, NULL));
+    return [[self class] iconForFileType:type hasSetup:[setup objectForKey:SKDocumentSetupWindowFrameKey] != nil];
 }
 
 - (NSUInteger)pageIndex {
@@ -560,8 +591,12 @@ static Class SKBookmarkClass = Nil;
 
 - (NSString *)label {
     NSString *theLabel = label;
-    if ([theLabel length] == 0)
-        [[self fileURL] getResourceValue:&theLabel forKey:NSURLLocalizedNameKey error:NULL];
+    if ([theLabel length] == 0) {
+        NSURL *fileURL = [self fileURL];
+        if ((fileURL == nil || NO == [fileURL getResourceValue:&theLabel forKey:NSURLLocalizedNameKey error:NULL]))
+            theLabel = [alias resourceValueForKey:NSURLNameKey] ?: [[alias resourceValueForKey:NSURLPathKey] lastPathComponent];
+
+    }
     return theLabel ?: @"";
 }
 
@@ -571,8 +606,20 @@ static Class SKBookmarkClass = Nil;
     }
 }
 
-- (BOOL)hasSetup {
-    return [setup objectForKey:SKDocumentSetupWindowFrameKey] != nil;
+- (NSDictionary *)setup {
+    if (pageIndex != NSNotFound) {
+        NSMutableDictionary *dict = [NSMutableDictionary dictionaryWithDictionary:setup];
+        [dict setObject:[NSNumber numberWithUnsignedInteger:pageIndex] forKey:PAGEINDEX_KEY];
+        if ([[setup objectForKey:PAGEINDEX_KEY] unsignedIntegerValue] != pageIndex)
+            [dict removeObjectForKey:SCROLLPOINT_KEY];
+        [dict removeObjectForKey:SKDocumentSetupTabsKey];
+        return dict;
+    } else if ([setup objectForKey:SKDocumentSetupTabsKey]) {
+        NSMutableDictionary *dict = [NSMutableDictionary dictionaryWithDictionary:setup];
+        [dict removeObjectForKey:SKDocumentSetupTabsKey];
+        return dict;
+    }
+    return setup;
 }
 
 - (NSArray *)snapshots {
@@ -585,6 +632,10 @@ static Class SKBookmarkClass = Nil;
 
 - (NSArray *)containingBookmarks {
     return @[self];
+}
+
+- (BOOL)hasFileURL:(NSURL *)fileURL {
+    return [alias resolvesToFileURL:fileURL];
 }
 
 @end
@@ -600,7 +651,7 @@ static Class SKBookmarkClass = Nil;
     return keyPaths;
 }
 
-- (instancetype)initFolderWithChildren:(NSArray *)aChildren label:(NSString *)aLabel {
+- (instancetype)initWithChildren:(NSArray *)aChildren label:(NSString *)aLabel {
     self = [super init];
     if (self) {
         label = [aLabel copy];
@@ -701,6 +752,23 @@ static Class SKBookmarkClass = Nil;
     return contents;
 }
 
+
+- (BOOL)isExpanded {
+    return [[SKBookmarkController sharedBookmarkController] isBookmarkExpanded:self];
+}
+
+- (void)setExpanded:(BOOL)flag {
+    [[SKBookmarkController sharedBookmarkController] setExpanded:flag forBookmark:self];
+}
+
+- (void)insertObject:(SKBookmark *)bookmark inBookmarksAtIndex:(NSUInteger)anIndex {
+    [[SKBookmarkController sharedBookmarkController] insertBookmark:bookmark atIndex:anIndex ofBookmark:self animate:NO];
+}
+
+- (void)removeObjectFromBookmarksAtIndex:(NSUInteger)anIndex {
+    [[SKBookmarkController sharedBookmarkController] removeBookmarkAtIndex:anIndex ofBookmark:self animate:NO];
+}
+
 - (id)newScriptingObjectOfClass:(Class)objectClass forValueForKey:(NSString *)key withContentsValue:(id)contentsValue properties:(NSDictionary *)properties {
     if ([key isEqualToString:@"bookmarks"]) {
         SKBookmark *bookmark = nil;
@@ -762,7 +830,7 @@ static Class SKBookmarkClass = Nil;
             {
                 NSArray *aChildren = nil;
                 if (aURL) {
-                    aChildren = [SKBookmark bookmarksForURLs:[[NSFileManager defaultManager] contentsOfDirectoryAtURL:aURL includingPropertiesForKeys:@[] options:NSDirectoryEnumerationSkipsHiddenFiles error:NULL]];
+                    aChildren = [SKBookmark bookmarksForURLs:[[NSFileManager defaultManager] contentsOfDirectoryAtURL:aURL includingPropertiesForKeys:nil options:NSDirectoryEnumerationSkipsHiddenFiles error:NULL]];
                     if (aLabel == nil)
                         [aURL getResourceValue:&aLabel forKey:NSURLLocalizedNameKey error:NULL];
                 }
@@ -874,6 +942,22 @@ static Class SKBookmarkClass = Nil;
 - (void)removeObjectFromChildrenAtIndex:(NSUInteger)anIndex {}
 
 - (NSArray *)entireContents { return nil; }
+
+- (BOOL)isExpanded {
+    return NO;
+}
+
+- (void)setExpanded:(BOOL)flag {}
+
+- (void)insertObject:(SKBookmark *)bookmark inBookmarksAtIndex:(NSUInteger)anIndex {
+    [[NSScriptCommand currentCommand] setScriptErrorNumber:NSReceiversCantHandleCommandScriptError];
+    [[NSScriptCommand currentCommand] setScriptErrorString:@"Invalid container for bookmark."];
+}
+
+- (void)removeObjectFromBookmarksAtIndex:(NSUInteger)anIndex {
+    [[NSScriptCommand currentCommand] setScriptErrorNumber:NSReceiversCantHandleCommandScriptError];
+    [[NSScriptCommand currentCommand] setScriptErrorString:@"Invalid container for bookmark."];
+}
 
 - (id)newScriptingObjectOfClass:(Class)objectClass forValueForKey:(NSString *)key withContentsValue:(id)contentsValue properties:(NSDictionary *)properties {
     if ([key isEqualToString:@"bookmarks"]) {

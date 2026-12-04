@@ -37,10 +37,9 @@
  */
 
 #import "PDFAnnotation_SKNExtensions.h"
-#import "SKNPDFAnnotationNote.h"
 #import <tgmath.h>
 
-#if defined(PDFKIT_PLATFORM_IOS)
+#ifdef PDFKIT_PLATFORM_IOS
 
 #import <CoreGraphics/CoreGraphics.h>
 #import <objc/runtime.h>
@@ -56,17 +55,20 @@
 
 #import <objc/objc-runtime.h>
 
-#if !defined(PDFKIT_PLATFORM_OSX)
-
-#define PDFKIT_PLATFORM_OSX
+#ifndef PDFKitPlatformColor
 #define PDFKitPlatformColor         NSColor
-#define PDFKitPlatformFont          NSfont
-#define PDFKitPlatformBezierPath    NSBezierPath
-#define PDFRect                     NSRect
+#endif
+#ifndef PDFKitPlatformFont
+#define PDFKitPlatformFont          NSFont
+#endif
+#ifndef PDFPoint
 #define PDFPoint                    NSPoint
+#endif
+#ifndef PDFPointZero
 #define PDFPointZero                NSZeroPoint
+#endif
+#ifndef PDFRectZero
 #define PDFRectZero                 NSZeroRect
-
 #endif
 
 #define SKNMakePoint(x, y)          NSMakePoint(x, y)
@@ -133,6 +135,12 @@ NSString * const SKNPDFAnnotationStateKey = @"state";
 NSString * const SKNPDFAnnotationWidgetTypeKey = @"widgetType";
 NSString * const SKNPDFAnnotationFieldNameKey = @"fieldName";
 
+NSString * const SKNPDFAnnotationTextKey = @"text";
+NSString * const SKNPDFAnnotationImageKey = @"image";
+NSString * const SKNPDFAnnotationDrawsImageKey = @"drawsImage";
+
+const PDFSize SKNPDFAnnotationNoteSize = {16.0, 16.0};
+
 #define SKNSquigglyString @"Squiggly"
 
 static PDFKitPlatformColor *SKNColorFromArray(NSArray *array) {
@@ -141,7 +149,7 @@ static PDFKitPlatformColor *SKNColorFromArray(NSArray *array) {
         NSUInteger i;
         for (i = 0; i < MAX([array count], 4); i++)
             c[i] = [[array objectAtIndex:i] doubleValue];
-#if defined(PDFKIT_PLATFORM_IOS)
+#ifdef PDFKIT_PLATFORM_IOS
         return [UIColor colorWithRed:c[0] green:c[1] blue:c[2] alpha:c[3]];
 #else
         return [NSColor colorWithColorSpace:[NSColorSpace sRGBColorSpace] components:c count:4];
@@ -151,7 +159,7 @@ static PDFKitPlatformColor *SKNColorFromArray(NSArray *array) {
         c[0] = [[array objectAtIndex:0] doubleValue];
         if ([array count] == 2)
             c[1] = [[array objectAtIndex:1] doubleValue];
-#if defined(PDFKIT_PLATFORM_IOS)
+#ifdef PDFKIT_PLATFORM_IOS
         return [UIColor colorWithWhite:c[0] alpha:c[1]];
 #else
         return [NSColor colorWithColorSpace:[NSColorSpace genericGamma22GrayColorSpace] components:c count:2];
@@ -160,88 +168,6 @@ static PDFKitPlatformColor *SKNColorFromArray(NSArray *array) {
         return [PDFKitPlatformColor clearColor];
     }
 }
-
-#if defined(PDFKIT_PLATFORM_IOS)
-
-static UIImage *appearanceImageForAnnotation(PDFAnnotation *annotation) {
-    CGRect rect = [annotation bounds];
-    if (CGRectIsEmpty(rect))
-        return nil;
-    BOOL needsRemove = NO;
-    PDFPage *page = [annotation page];
-    if (page == nil) {
-        page = [[PDFPage alloc] init];
-        [page setBounds:CGRectMake(0.0, 0.0, CGRectGetMaxX(rect), CGRectGetMaxY(rect)) forBox:kPDFDisplayBoxMediaBox];
-        [page addAnnotation:annotation];
-        needsRemove = YES;
-    }
-    CGRect bounds = [page boundsForBox:kPDFDisplayBoxMediaBox];
-    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:rect.size];
-    UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
-        CGContextRef *ctxt = [context CGContext];
-        CGContextScaleCTM(ctxt, 1.0, -1.0);
-        switch ([page rotation]) {
-            case 0:
-                CGContextTranslateCTM(ctxt, CGRectGetMinX(bounds) - CGRectGetMinX(rect), CGRectGetMinY(bounds) - CGRectGetMaxY(rect));
-                break;
-            case 90:
-                CGContextTranslateCTM(ctxt, CGRectGetMaxX(bounds) - CGRectGetMinX(rect), CGRectGetMinY(bounds) - CGRectGetMaxY(rect));
-                break;
-            case 180:
-                CGContextTranslateCTM(ctxt, CGRectGetMaxX(bounds) - CGRectGetMinX(rect), CGRectGetMaxY(bounds) - CGRectGetMaxY(rect));
-                break;
-            case 270:
-                CGContextTranslateCTM(ctxt, CGRectGetMinX(bounds) - CGRectGetMinX(rect), CGRectGetMaxY(bounds) - CGRectGetMaxY(rect));
-                break;
-        }
-        CGContextRotateCTM(ctx, [page rotation] * M_PI / 180.0);
-        [annotation drawWithBox:kPDFDisplayBoxMediaBox inContext:ctxt];
-    }];
-    if (needsRmove)
-        [page removeAnnotation:annotation];
-    return image;
-}
-
-#else
-
-static NSImage *appearanceImageForAnnotation(PDFAnnotation *annotation) {
-    NSRect rect = [annotation bounds];
-    if (NSIsEmptyRect(rect))
-        return nil;
-    BOOL needsRemove = NO;
-    PDFPage *page = [annotation page];
-    if (page == nil) {
-        page = [[PDFPage alloc] init];
-        [page setBounds:NSMakeRect(0.0, 0.0, NSMaxX(rect), NSMaxY(rect)) forBox:kPDFDisplayBoxMediaBox];
-        [page addAnnotation:annotation];
-        needsRemove = YES;
-    }
-    NSRect bounds = [page boundsForBox:kPDFDisplayBoxMediaBox];
-    NSImage *image = [[NSImage alloc] initWithSize:rect.size];
-    [image lockFocus];
-    NSAffineTransform *transform = [NSAffineTransform transform];
-    switch ([page rotation]) {
-        case 0:   [transform translateXBy:NSMinX(bounds) - NSMinX(rect) yBy:NSMinY(bounds) - NSMinY(rect)]; break;
-        case 90:  [transform translateXBy:NSMaxX(bounds) - NSMinX(rect) yBy:NSMinY(bounds) - NSMinY(rect)]; break;
-        case 180: [transform translateXBy:NSMaxX(bounds) - NSMinX(rect) yBy:NSMaxY(bounds) - NSMinY(rect)]; break;
-        case 270: [transform translateXBy:NSMinX(bounds) - NSMinX(rect) yBy:NSMaxY(bounds) - NSMinY(rect)]; break;
-    }
-    [transform rotateByDegrees:[page rotation]];
-    [transform concat];
-#if !defined(MAC_OS_X_VERSION_10_12) || MAC_OS_X_VERSION_MIN_REQUIRED < MAC_OS_X_VERSION_10_12
-    if ([annotation respondsToSelector:@selector(drawWithBox:inContext:)])
-        [annotation drawWithBox:kPDFDisplayBoxMediaBox inContext:[[NSGraphicsContext currentContext] graphicsPort]];
-    else
-        [annotation drawWithBox:kPDFDisplayBoxMediaBox];
-#else
-    [annotation drawWithBox:kPDFDisplayBoxMediaBox inContext:[[NSGraphicsContext currentContext] CGContext]];
-#endif
-    [image unlockFocus];
-    if (needsRemove)
-        [page removeAnnotation:annotation];
-    return image;
-}
-#endif
 
 #if defined(PDFKIT_PLATFORM_IOS) || (defined(MAC_OS_X_VERSION_10_11) && MAC_OS_X_VERSION_MAX_ALLOWED >= MAC_OS_X_VERSION_10_11)
 
@@ -265,12 +191,17 @@ static inline NSTextAlignment SKNTextAlignmentFromAlignment(NSInteger alignment)
 
 #endif
 
-#if !defined(PDFKIT_PLATFORM_IOS)
+#ifndef PDFKIT_PLATFORM_IOS
 
 #if !defined(MAC_OS_X_VERSION_10_12) || MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_12
 @interface PDFAnnotation (SKNSierraDeclarations)
 - (id)valueForAnnotationKey:(NSString *)key;
+- (BOOL)setValue:(id)value forAnnotationKey:(NSString *)key;
+- (void)removeValueForAnnotationKey:(NSString *)key;
 - (void)drawWithBox:(PDFDisplayBox)box inContext:(CGContextRef)context;
+@end
+@interface PDFPage (SKNSierraDeclarations)
+- (void)transformContext:(CGContextRef)context forBox:(PDFDisplayBox)box;
 @end
 #endif
 
@@ -283,27 +214,103 @@ static inline NSTextAlignment SKNTextAlignmentFromAlignment(NSInteger alignment)
 @end
 #endif
 
+@interface PDFAnnotation (SKNPrivateDeclarations)
+- (NSString *)widgetOnStateString;
+@end
+
 #endif
 
-@implementation PDFAnnotation (SKNExtensions)
+static inline PDFKitPlatformImage *appearanceImageForAnnotation(PDFAnnotation *annotation);
 
-char SKNIsSkimNoteKey;
+static inline NSArray *quadrilateralPointsFromPointStrings(NSArray *pointStrings);
 
-#if !defined(PDFKIT_PLATFORM_IOS)
-static inline Class SKNAnnotationClassForType(NSString *type) {
+#pragma mark -
+
+#ifdef SKIMNOTES_USE_LEGACY_PDFANNOTATION_SUBCLASSES
+
+@interface PDFAnnotationCircle (SKNExtensions)
+@end
+
+@interface PDFAnnotationSquare (SKNExtensions)
+@end
+
+@interface PDFAnnotationLine (SKNExtensions)
+@end
+
+@interface PDFAnnotationFreeText (SKNExtensions)
+@end
+
+@interface PDFAnnotationMarkup (SKNExtensions)
+@end
+
+@interface PDFAnnotationInk (SKNExtensions)
+@end
+
+@interface PDFAnnotationText (SKNExtensions)
+@end
+
+@interface PDFAnnotationStamp (SKNExtensions)
+@end
+
+@interface PDFAnnotationTextWidget (SKNExtensions)
+@end
+
+@interface PDFAnnotationButtonWidget (SKNExtensions)
+@end
+
+@interface PDFAnnotationChoiceWidget (SKNExtensions)
+@end
+
+static inline Class SKNAnnotationClassForWidgetType(SKNPDFWidgetType widgetType) {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    switch (widgetType) {
+        case kSKNPDFWidgetTypeText: return [PDFAnnotationTextWidget class];
+        case kSKNPDFWidgetTypeButton: return [PDFAnnotationButtonWidget class];
+        case kSKNPDFWidgetTypeChoice: return [PDFAnnotationChoiceWidget class];
+        default: return Nil;
+    }
+#pragma clang diagnostic pop
+}
+
+#elif !defined(PDFKIT_PLATFORM_IOS) && (!defined(MAC_OS_X_VERSION_10_13) || MAC_OS_X_VERSION_MIN_REQUIRED < MAC_OS_X_VERSION_10_13)
+
+#error "Deployment target before macOS 10.13 not supported without legacy PDFAnnotation classes"
+
+#endif
+
+static BOOL isMarkupType(NSString *type) {
+    static NSSet *markupTypes = nil;
+    if (markupTypes == nil)
+        markupTypes = [[NSSet alloc] initWithObjects:SKNHighlightString, SKNUnderlineString, SKNStrikeOutString, SKNMarkUpString, SKNSquigglyString, nil];
+    return [markupTypes containsObject:type];
+}
+
+static BOOL isNoteType(NSString *type) {
+    static NSSet *noteTypes = nil;
+    if (noteTypes == nil)
+        noteTypes = [[NSSet alloc] initWithObjects:SKNNoteString, SKNTextString, SKNStampString, nil];
+    return [noteTypes containsObject:type];
+}
+
+static inline Class SKNAnnotationClassForType(NSString *type) {
     if ([type isKindOfClass:[NSString class]] == NO)
         return Nil;
-    else if ([type isEqualToString:SKNNoteString] || [type isEqualToString:SKNTextString] || [type isEqualToString:SKNStampString])
+    else if (isNoteType(type))
         return [SKNPDFAnnotationNote class];
+#ifndef SKIMNOTES_USE_LEGACY_PDFANNOTATION_SUBCLASSES
+    else
+        return [PDFAnnotation class];
+#else
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
     else if ([type isEqualToString:SKNFreeTextString])
         return [PDFAnnotationFreeText class];
     else if ([type isEqualToString:SKNCircleString])
         return [PDFAnnotationCircle class];
     else if ([type isEqualToString:SKNSquareString])
         return [PDFAnnotationSquare class];
-    else if ([type isEqualToString:SKNHighlightString] || [type isEqualToString:SKNMarkUpString] || [type isEqualToString:SKNUnderlineString] || [type isEqualToString:SKNStrikeOutString] || [type isEqualToString:SKNSquigglyString])
+    else if (isMarkupType(type]))
         return [PDFAnnotationMarkup class];
     else if ([type isEqualToString:SKNLineString])
         return [PDFAnnotationLine class];
@@ -312,26 +319,33 @@ static inline Class SKNAnnotationClassForType(NSString *type) {
     else
         return Nil;
 #pragma clang diagnostic pop
-}
 #endif
+}
+
+#pragma mark -
+
+@implementation PDFAnnotation (SKNExtensions)
+
+char SKNIsSkimNoteKey;
 
 - (id)initSkimNoteWithBounds:(PDFRect)bounds forType:(NSString *)type {
     if ([type hasPrefix:@"/"])
         type = [type substringFromIndex:1];
     
-#if defined(PDFKIT_PLATFORM_IOS)
-    
-    if ([type isEqualToString:SKNNoteString] || [type isEqualToString:SKNTextString] || [type isEqualToString:SKNStampString]) {
-        if ([self isMemberOfClass:[PDFAnnotation class]]) {
-            // replace by our subclass
+    if ([self isMemberOfClass:[PDFAnnotation class]]) {
+        // possibly replace by a subclass
+        Class annotationClass = SKNAnnotationClassForType(type);
+        if ([self isMemberOfClass:annotationClass] == NO) {
             self = [self init];
-            self = [[SKNPDFAnnotationNote alloc] initSkimNoteWithBounds:bounds forType:type];
+            self = [[annotationClass alloc] initSkimNoteWithBounds:bounds forType:type];
             return self;
-        } else if ([self isKindOfClass:[SKNPDFAnnotationNote class]]) {
-            // set Text as the type in the annotationDictionary to fool PDFKit
-            type = SKNTextString;
         }
+    } else if ([self isKindOfClass:[SKNPDFAnnotationNote class]] && [type isEqualToString:SKNNoteString]) {
+        // set Text as the type in the annotationDictionary to fool PDFKit
+        type = SKNTextString;
     }
+    
+#ifndef SKIMNOTES_USE_LEGACY_PDFANNOTATION_SUBCLASSES
     
     self = [self initWithBounds:bounds forType:[@"/" stringByAppendingString:type] withProperties:nil];
     if (self) {
@@ -342,19 +356,10 @@ static inline Class SKNAnnotationClassForType(NSString *type) {
     
 #else
     
-    if ([self isMemberOfClass:[PDFAnnotation class]]) {
-        
-        // generic, initalize the class for the type in the dictionary
-        Class annotationClass = SKNAnnotationClassForType(type);
-        
-        self = [self init];
-        self = [annotationClass alloc];
-    }
-    
     self = [self initSkimNoteWithBounds:bounds];
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-    if ([[self class] isSubclassOfClass:[PDFAnnotationMarkup class]]) {
+    if ([self isKindOfClass:[PDFAnnotationMarkup class]]) {
 #pragma clang diagnostic pop
         NSInteger markupType = kPDFMarkupTypeHighlight;
         if ([type isEqualToString:SKNUnderlineString] || [type isEqualToString:SKNSquigglyString])
@@ -377,50 +382,23 @@ static inline Class SKNAnnotationClassForType(NSString *type) {
     return self;
 }
 
-#if !defined(PDFKIT_PLATFORM_IOS)
-
-- (id)initSkimNoteWithBounds:(NSRect)bounds {
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-    self = [self initWithBounds:bounds];
-#pragma clang diagnostic pop
-    if (self) {
-        [self setShouldPrint:YES];
-        [self setSkimNote:YES];
-        if ([self respondsToSelector:@selector(setUserName:)])
-            [self setUserName:nil];
-    }
-    return self;
-}
-
-#endif
-
 - (id)initSkimNoteWithProperties:(NSDictionary *)dict{
     Class stringClass = [NSString class];
     NSString *type = [dict objectForKey:SKNPDFAnnotationTypeKey];
     
-        
-#if defined(PDFKIT_PLATFORM_IOS)
-    
-    if (([type isEqualToString:SKNNoteString] || [type isEqualToString:SKNTextString] || [type isEqualToString:SKNStampString]) && [self isMemberOfClass:[PDFAnnotation class]]) {
-        // replace by our subclass
-        self = [self init];
-        self = [[SKNPDFAnnotationNote alloc] initSkimNoteWithProperties:dict];
-        return self;
-    }
-    
-#else
-    
     if ([self isMemberOfClass:[PDFAnnotation class]]) {
-        // generic, initalize the class for the type in the dictionary
+        // possibly replace by a subclass
         Class annotationClass = SKNAnnotationClassForType(type);
-        
-        self = [self init];
-        self = [[annotationClass alloc] initSkimNoteWithProperties:dict];
-        return self;
-    }
-    
+#ifdef SKIMNOTES_USE_LEGACY_PDFANNOTATION_SUBCLASSES
+        if (annotationClass == Nil && [type isEqualToString:SKNWidgetString])
+            annotationClass = SKNAnnotationClassForWidgetType([[dict objectForKey:SKNPDFAnnotationWidgetTypeKey] integerValue]);
 #endif
+        if ([self isMemberOfClass:annotationClass] == NO) {
+            self = [self init];
+            self = [[annotationClass alloc] initSkimNoteWithProperties:dict];
+            return self;
+        }
+    }
     
     NSString *boundsString = [dict objectForKey:SKNPDFAnnotationBoundsKey];
     PDFRect bounds = [boundsString isKindOfClass:stringClass] ? SKNRectFromString(boundsString) : PDFRectZero;
@@ -443,9 +421,9 @@ static inline Class SKNAnnotationClassForType(NSString *type) {
             [self setColor:color];
         else if ([color isKindOfClass:arrayClass])
             [self setColor:SKNColorFromArray((NSArray *)color)];
-        if ([modificationDate isKindOfClass:dateClass] && [self respondsToSelector:@selector(setModificationDate:)])
+        if ([modificationDate isKindOfClass:dateClass])
             [self setModificationDate:modificationDate];
-        if ([userName isKindOfClass:stringClass] && [self respondsToSelector:@selector(setUserName:)])
+        if ([userName isKindOfClass:stringClass])
             [self setUserName:userName];
         if (lineWidth || borderStyle || dashPattern) {
             if ([borderStyle respondsToSelector:@selector(integerValue)] == NO)
@@ -468,7 +446,7 @@ static inline Class SKNAnnotationClassForType(NSString *type) {
             [[self border] setLineWidth:0.0];
         }
         
-#if defined(PDFKIT_PLATFORM_IOS)
+#ifndef SKIMNOTES_USE_LEGACY_PDFANNOTATION_SUBCLASSES
         
         color = [dict objectForKey:SKNPDFAnnotationInteriorColorKey];
         if ([color isKindOfClass:colorClass])
@@ -512,34 +490,17 @@ static inline Class SKNAnnotationClassForType(NSString *type) {
             if ([alignment respondsToSelector:@selector(integerValue)])
                 [self setAlignment:SKNTextAlignmentFromAlignment([alignment integerValue])];
             
-        } else if ([type isEqualToString:SKNHighlightString] || [type isEqualToString:SKNMarkUpString] || [type isEqualToString:SKNUnderlineString] || [type isEqualToString:SKNStrikeOutString] || [type isEqualToString:SKNSquigglyString]) {
+        } else if (isMarkupType(type)) {
             
             NSArray *pointStrings = [dict objectForKey:SKNPDFAnnotationQuadrilateralPointsKey];
-            NSMutableArray *pointValues = [[NSMutableArray alloc] initWithCapacity:[pointStrings count]];
-            NSUInteger i, iMax = [pointStrings count];
-            for (i = 0; i < iMax; i++) {
-                PDFPoint p = SKNPointFromString([pointStrings objectAtIndex:i]);
-                NSValue *val = [[NSValue alloc] initWithBytes:&p objCType:@encode(PDFPoint)];
-                [pointValues addObject:val];
-            }
-            [self setQuadrilateralPoints:pointValues];
-            
-        } else if ([type isEqualToString:SKNTextString] || [type isEqualToString:SKNStampString] || [type isEqualToString:SKNNoteString]) {
-            
-            NSString *name = [dict objectForKey:SKNPDFAnnotationNameKey];
-            NSNumber *iconType = [dict objectForKey:SKNPDFAnnotationIconTypeKey];
-            if ([iconType respondsToSelector:@selector(integerValue)])
-                [self setIconType:[iconType integerValue]];
-            if ([name isKindOfClass:stringClass])
-                [self setStampName:name];
+            if ([pointStrings isKindOfClass:arrayClass])
+                [self setQuadrilateralPoints:quadrilateralPointsFromPointStrings(pointStrings)];
             
         } else if ([type isEqualToString:SKNInkString]) {
             
             NSArray *pointLists = [dict objectForKey:SKNPDFAnnotationPointListsKey];
             if ([pointLists isKindOfClass:arrayClass]) {
-                NSUInteger i, iMax = [pointLists count];
-                for (i = 0; i < iMax; i++) {
-                    NSArray *pointStrings = [pointLists objectAtIndex:i];
+                for (NSArray *pointStrings in pointLists) {
                     if ([pointStrings isKindOfClass:arrayClass]) {
                         PDFKitPlatformBezierPath *path = [[PDFKitPlatformBezierPath alloc] init];
                         [[self class] setPoints:pointStrings ofSkimNotePath:path];
@@ -547,6 +508,15 @@ static inline Class SKNAnnotationClassForType(NSString *type) {
                     }
                 }
             }
+            
+        } else if (isNoteType(type)) {
+            
+            NSString *name = [dict objectForKey:SKNPDFAnnotationNameKey];
+            NSNumber *iconType = [dict objectForKey:SKNPDFAnnotationIconTypeKey];
+            if ([iconType respondsToSelector:@selector(integerValue)])
+                [self setIconType:[iconType integerValue]];
+            if ([name isKindOfClass:stringClass])
+                [self setStampName:name];
             
         } else if ([type isEqualToString:SKNWidgetString]) {
             
@@ -563,6 +533,8 @@ static inline Class SKNAnnotationClassForType(NSString *type) {
                     break;
                 case kSKNPDFWidgetTypeChoice:
                     [self setWidgetFieldType:PDFAnnotationWidgetSubtypeChoice];
+                    break;
+                default:
                     break;
             }
             if ([fieldName isKindOfClass:stringClass])
@@ -587,10 +559,8 @@ static inline Class SKNAnnotationClassForType(NSString *type) {
     [dict setValue:[self type] forKey:SKNPDFAnnotationTypeKey];
     [dict setValue:[self string] forKey:SKNPDFAnnotationContentsKey];
     [dict setValue:[self color] forKey:SKNPDFAnnotationColorKey];
-    if ([self respondsToSelector:@selector(modificationDate)])
-        [dict setValue:[self modificationDate] forKey:SKNPDFAnnotationModificationDateKey];
-    if ([self respondsToSelector:@selector(userName)])
-        [dict setValue:[self userName] forKey:SKNPDFAnnotationUserNameKey];
+    [dict setValue:[self modificationDate] forKey:SKNPDFAnnotationModificationDateKey];
+    [dict setValue:[self userName] forKey:SKNPDFAnnotationUserNameKey];
     [dict setValue:SKNStringFromRect([self bounds]) forKey:SKNPDFAnnotationBoundsKey];
     [dict setValue:[NSNumber numberWithUnsignedInteger:pageIndex == NSNotFound ? 0 : pageIndex] forKey:SKNPDFAnnotationPageIndexKey];
     if ([self border] && [[self border] lineWidth] > 0.0) {
@@ -606,7 +576,7 @@ static PDFKitPlatformColor *SKNColorFromAnnotationValue(id value) {
         return value;
     else if ([value isKindOfClass:[NSArray class]] == NO || [value count] == 0)
         return nil;
-#if defined(PDFKIT_PLATFORM_IOS)
+#ifdef PDFKIT_PLATFORM_IOS
     CGFloat c[5] = {0.0, 1.0, 0.0, 1.0, 1.0};
     NSUInteger i;
     for (i = 0; i < MIN([value count], 4); i++)
@@ -623,7 +593,7 @@ static PDFKitPlatformColor *SKNColorFromAnnotationValue(id value) {
     else if ([value count] < 4)
         return [NSColor colorWithDeviceRed:[[value objectAtIndex:0] doubleValue] green:[[value objectAtIndex:1] doubleValue] blue:[[value objectAtIndex:2] doubleValue] alpha:1.0];
     else
-        return [NSColor colorWithDeviceCyan:[[value objectAtIndex:0] doubleValue] magenta:[[value objectAtIndex:1] doubleValue] yellow:[[value objectAtIndex:2] doubleValue] black:[[value objectAtIndex:31] doubleValue] alpha:.0];
+        return [NSColor colorWithDeviceCyan:[[value objectAtIndex:0] doubleValue] magenta:[[value objectAtIndex:1] doubleValue] yellow:[[value objectAtIndex:2] doubleValue] black:[[value objectAtIndex:3] doubleValue] alpha:1.0];
 #endif
 }
 
@@ -686,36 +656,11 @@ static inline SKNPDFWidgetType SKNPDFWidgetTypeFromAnnotationValue(id value) {
     if ([self respondsToSelector:@selector(valueForAnnotationKey:)]) {
         
         NSString *type = [self type];
-        PDFRect bounds = [self bounds];
         id value = nil;
         Class arrayClass = [NSArray class];
         Class stringClass = [NSString class];
         
-        if ([type isEqualToString:SKNTextString] || [type isEqualToString:SKNNoteString]) {
-            
-            if ([self respondsToSelector:@selector(iconType)])
-                [dict setValue:[NSNumber numberWithInteger:[(id)self iconType]] forKey:SKNPDFAnnotationIconTypeKey];
-            else if ((value = [self valueForAnnotationKey:@"/Name"]))
-                [dict setValue:[NSNumber numberWithInteger:SKNIconTypeFromAnnotationValue(value)] forKey:SKNPDFAnnotationIconTypeKey];
-            
-        } else if ([type isEqualToString:SKNStampString]) {
-            
-            if ([self respondsToSelector:@selector(stampName)])
-                value = [self stampName];
-            else
-                value = [self valueForAnnotationKey:@"/Name"];
-            if (value) {
-                [dict setValue:value forKey:SKNPDFAnnotationNameKey];
-                if ([[NSSet setWithObjects:@"/Comment", @"/Key", @"/Note", @"/Help", @"/NewParagraph", @"/Paragraph", @"/Insert", nil] containsObject:value]) {
-                    if ([self respondsToSelector:@selector(iconType)])
-                        [dict setValue:[NSNumber numberWithInteger:[(id)self iconType]] forKey:SKNPDFAnnotationIconTypeKey];
-                    else
-                        [dict setValue:[NSNumber numberWithInteger:SKNIconTypeFromAnnotationValue(value)] forKey:SKNPDFAnnotationIconTypeKey];
-                }
-            }
-            [dict setValue:appearanceImageForAnnotation(self) forKey:SKNPDFAnnotationImageKey];
-            
-        } else if (([type isEqualToString:SKNCircleString] || [type isEqualToString:SKNSquareString]) || [type isEqualToString:SKNLineString]) {
+        if ([type isEqualToString:SKNCircleString] || [type isEqualToString:SKNSquareString] || [type isEqualToString:SKNLineString]) {
             
             PDFKitPlatformColor *color = nil;
             if ([self respondsToSelector:@selector(interiorColor)])
@@ -729,7 +674,7 @@ static inline SKNPDFWidgetType SKNPDFWidgetTypeFromAnnotationValue(id value) {
                 
                 if ([self respondsToSelector:@selector(startLineStyle)] && [self respondsToSelector:@selector(endLineStyle)]) {
                     [dict setValue:[NSNumber numberWithInteger:[(id)self startLineStyle]] forKey:SKNPDFAnnotationStartLineStyleKey];
-                    [dict setValue:[NSNumber numberWithInteger:[(id)self endLineStyle]] forKey:SKNPDFAnnotationStartLineStyleKey];
+                    [dict setValue:[NSNumber numberWithInteger:[(id)self endLineStyle]] forKey:SKNPDFAnnotationEndLineStyleKey];
                 } else if ((value = [self valueForAnnotationKey:@"/LE"])) {
                     if ([value isKindOfClass:arrayClass] && [value count] == 2) {
                         [dict setValue:[NSNumber numberWithInteger:SKNPDFLineStyleFromAnnotationValue([value objectAtIndex:0])] forKey:SKNPDFAnnotationStartLineStyleKey];
@@ -742,6 +687,7 @@ static inline SKNPDFWidgetType SKNPDFWidgetTypeFromAnnotationValue(id value) {
                     [dict setValue:SKNStringFromPoint([(id)self endPoint]) forKey:SKNPDFAnnotationEndPointKey];
                 } else if ((value = [self valueForAnnotationKey:@"/L"])) {
                     if ([value isKindOfClass:arrayClass] && [value count] == 4) {
+                        PDFRect bounds = [self bounds];
                         PDFPoint p = SKNMakePoint([[value objectAtIndex:0] doubleValue] - bounds.origin.x, [[value objectAtIndex:1] doubleValue] - bounds.origin.y);
                         [dict setValue:SKNStringFromPoint(p) forKey:SKNPDFAnnotationStartPointKey];
                         p = SKNMakePoint([[value objectAtIndex:2] doubleValue] - bounds.origin.x, [[value objectAtIndex:3] doubleValue] - bounds.origin.y);
@@ -751,19 +697,80 @@ static inline SKNPDFWidgetType SKNPDFWidgetTypeFromAnnotationValue(id value) {
                 
             }
             
-        } else if ([type isEqualToString:SKNHighlightString] || [type isEqualToString:SKNMarkUpString] || [type isEqualToString:SKNUnderlineString] || [type isEqualToString:SKNStrikeOutString] || [type isEqualToString:SKNSquigglyString]) {
+        } else if ([type isEqualToString:SKNFreeTextString]) {
+            
+            if ([self respondsToSelector:@selector(alignment)]) {
+                [dict setValue:[NSNumber numberWithInteger:SKNAlignmentFromTextAlignment([(id)self alignment])] forKey:SKNPDFAnnotationAlignmentKey];
+            } else if ((value = [self valueForAnnotationKey:@"/Q"])) {
+                [dict setValue:[NSNumber numberWithInteger:SKNAlignmentFromTextAlignment([value integerValue])] forKey:SKNPDFAnnotationAlignmentKey];
+            }
+            
+            PDFKitPlatformFont *font = nil;
+            if ([self respondsToSelector:@selector(font)])
+                font = [(id)self font];
+            PDFKitPlatformColor *fontColor = nil;
+            if ([self respondsToSelector:@selector(fontColor)])
+                fontColor = [(id)self fontColor];
+            if ((font == nil || fontColor == nil) && (value = [self valueForAnnotationKey:@"/DA"])) {
+                NSScanner *scanner = [[NSScanner alloc] initWithString:value];
+                if (font == nil) {
+                    if ([scanner scanUpToString:@"Tf" intoString:NULL] && [scanner isAtEnd] == NO) {
+                        NSUInteger location = [scanner scanLocation];
+                        NSRange r = [value rangeOfString:@"/" options:NSBackwardsSearch range:NSMakeRange(0, location)];
+                        if (r.location != NSNotFound) {
+                            NSString *fontName;
+                            double fontSize;
+                            [scanner setScanLocation:NSMaxRange(r)];
+                            if ([scanner scanUpToCharactersFromSet:[NSCharacterSet whitespaceAndNewlineCharacterSet] intoString:&fontName] &&
+                                [scanner scanDouble:&fontSize] &&
+                                [scanner scanString:@"Tf" intoString:NULL] &&
+                                [scanner scanLocation] == location + 2) {
+                                font = [PDFKitPlatformFont fontWithName:fontName size:fontSize];
+                            }
+                        }
+                    }
+                }
+                if (fontColor == nil) {
+                    NSUInteger end = [value rangeOfString:@"rg"].location;
+                    if (end == NSNotFound) {
+                        end = [value rangeOfString:@"g"].location;
+                        if (end == NSNotFound)
+                            end = [value rangeOfString:@"k"].location;
+                    }
+                    if (end != NSNotFound) {
+                        NSCharacterSet *numberChars = [NSCharacterSet characterSetWithCharactersInString:@"0123456789. "];
+                        NSUInteger start = end;
+                        while (start > 0 && [numberChars characterIsMember:[value characterAtIndex:start--]]) {}
+                        if (start < end) {
+                            [scanner setScanLocation:start];
+                            CGFloat c;
+                            NSMutableArray *array = [NSMutableArray array];
+                            while ([scanner scanDouble:&c])
+                                [array addObject:[NSNumber numberWithDouble:c]];
+                            fontColor = SKNColorFromArray(array);
+                        }
+                    }
+                }
+                
+            }
+            if (font)
+                [dict setValue:font forKey:SKNPDFAnnotationFontKey];
+            if (fontColor)
+                [dict setValue:fontColor forKey:SKNPDFAnnotationFontColorKey];
+            
+        } else if (isMarkupType(type)) {
             
             if ([self respondsToSelector:@selector(quadrilateralPoints)]) {
                 NSArray *quadPoints = [(id)self quadrilateralPoints];
                 if (quadPoints) {
-                    NSUInteger i, iMax = [quadPoints count];
-                    NSMutableArray *quadPointStrings = [[NSMutableArray alloc] initWithCapacity:iMax];
-                    for (i = 0; i < iMax; i++)
-                        [quadPointStrings addObject:SKNStringFromPoint(SKNPointFromValue([quadPoints objectAtIndex:i]))];
+                    NSMutableArray *quadPointStrings = [[NSMutableArray alloc] initWithCapacity:[quadPoints count]];
+                    for (NSValue *pointValue in quadPoints)
+                        [quadPointStrings addObject:SKNStringFromPoint(SKNPointFromValue(pointValue))];
                     [dict setValue:quadPointStrings forKey:SKNPDFAnnotationQuadrilateralPointsKey];
                 }
             } else if ((value = [self valueForAnnotationKey:@"/QuadPoints"])) {
                 if ([value isKindOfClass:arrayClass] && [value count] % 4 == 0) {
+                    PDFRect bounds = [self bounds];
                     Class numberClass = [NSNumber class];
                     Class valueClass = [NSValue class];
                     NSMutableArray *quadPoints = [NSMutableArray array];
@@ -791,10 +798,8 @@ static inline SKNPDFWidgetType SKNPDFWidgetTypeFromAnnotationValue(id value) {
                 NSArray *paths = [(id)self paths];
                 if (paths) {
                     Class selfClass = [self class];
-                    NSUInteger i, iMax = [paths count];
-                    NSMutableArray *pointLists = [[NSMutableArray alloc] initWithCapacity:iMax];
-                    for (i = 0; i < iMax; i++) {
-                        PDFKitPlatformBezierPath *path = [paths objectAtIndex:i];
+                    NSMutableArray *pointLists = [[NSMutableArray alloc] initWithCapacity:[paths count]];
+                    for (PDFKitPlatformBezierPath *path in paths) {
                         NSArray *pointStrings = [selfClass pointsFromSkimNotePath:path];
                         if ([pointStrings count])
                             [pointLists addObject:pointStrings];
@@ -802,26 +807,25 @@ static inline SKNPDFWidgetType SKNPDFWidgetTypeFromAnnotationValue(id value) {
                     [dict setValue:pointLists forKey:SKNPDFAnnotationPointListsKey];
                 }
                 
-           } else if ((value = [self valueForAnnotationKey:@"/InkList"])) {
+           } else if ((value = [self valueForAnnotationKey:@"/Inklist"])) {
                
                 if ([value isKindOfClass:arrayClass]) {
                     Class pathClass = [PDFKitPlatformBezierPath class];
                     Class numberClass = [NSNumber class];
                     Class valueClass = [NSValue class];
                     NSMutableArray *pointLists = [NSMutableArray array];
-                    NSUInteger i, iMax = [value count];
-                    for (i = 0; i < iMax; i++) {
-                        id path = [value objectAtIndex:i];
+                    for (id path in value) {
                         NSMutableArray *points = [NSMutableArray array];
                         if ([path isKindOfClass:pathClass]) {
                             [points addObjectsFromArray:[[self class] pointsFromSkimNotePath:path]];
                         } else if ([path isKindOfClass:arrayClass]) {
-                            NSUInteger j, jMax = [path count];
-                            for (j = 0; j < jMax; j++) {
+                            PDFRect bounds = [self bounds];
+                            NSUInteger i, iMax = [path count];
+                            for (i = 0; i < iMax; i++) {
                                 NSValue *val = [path objectAtIndex:i];
                                 PDFPoint p;
                                 if ([val isKindOfClass:numberClass])
-                                    p = SKNMakePoint([(NSNumber *)val doubleValue], [(NSNumber *)[value objectAtIndex:++j] doubleValue]);
+                                    p = SKNMakePoint([(NSNumber *)val doubleValue], [(NSNumber *)[value objectAtIndex:++i] doubleValue]);
                                 else if ([val isKindOfClass:valueClass])
                                     p = SKNPointFromValue(val);
                                 else
@@ -837,68 +841,51 @@ static inline SKNPDFWidgetType SKNPDFWidgetTypeFromAnnotationValue(id value) {
                 }
             }
             
-        } else if ([type isEqualToString:SKNFreeTextString]) {
+        } else if (isNoteType(type)) {
             
-            if ([self respondsToSelector:@selector(alignment)]) {
-                [dict setValue:[NSNumber numberWithInteger:SKNTextAlignmentFromAlignment([(id)self alignment])] forKey:SKNPDFAnnotationAlignmentKey];
-            } else if ((value = [self valueForAnnotationKey:@"/Q"])) {
-                [dict setValue:[NSNumber numberWithInteger:SKNTextAlignmentFromAlignment([value integerValue])] forKey:SKNPDFAnnotationAlignmentKey];
-            }
-            
-            PDFKitPlatformFont *font = nil;
-            if ([self respondsToSelector:@selector(font)]) {
-                font = [(id)self font];
-            }
-            if (font == nil && (value = [self valueForAnnotationKey:@"/DA"])) {
-                NSScanner *scanner = [[NSScanner alloc] initWithString:value];
-                NSString *fontName;
-                double fontSize;
-                if ([scanner scanUpToString:@"Tf" intoString:NULL] && [scanner isAtEnd] == NO) {
-                    NSUInteger location = [scanner scanLocation];
-                    NSRange r = [value rangeOfString:@"/" options:NSBackwardsSearch range:NSMakeRange(0, location)];
-                    if (r.location != NSNotFound) {
-                        [scanner setScanLocation:NSMaxRange(r)];
-                        if ([scanner scanUpToCharactersFromSet:[NSCharacterSet whitespaceAndNewlineCharacterSet] intoString:&fontName] &&
-                            [scanner scanDouble:&fontSize] &&
-                            [scanner scanString:@"Tf" intoString:NULL] &&
-                            [scanner scanLocation] == location + 2) {
-                            font = [PDFKitPlatformFont fontWithName:fontName size:fontSize];
-                        }
+            value = [self valueForAnnotationKey:@"/SkimContents"];
+            if ([value isKindOfClass:stringClass]) {
+                NSString *contents = [self contents];
+                if ([contents hasPrefix:value] && [contents length] > [value length] + 1) {
+                    NSUInteger i = [value length];
+                    while (i < [contents length] && [[NSCharacterSet whitespaceAndNewlineCharacterSet] characterIsMember:[contents characterAtIndex:i]])
+                        ++i;
+                    if (i < [contents length] && i > [value length]) {
+                        [dict setValue:value forKey:SKNPDFAnnotationContentsKey];
+                        [dict setValue:[[NSAttributedString alloc] initWithString:[contents substringFromIndex:i]] forKey:SKNPDFAnnotationTextKey];
                     }
                 }
             }
-            if (font)
-                [dict setObject:font forKey:SKNPDFAnnotationFontKey];
             
-            PDFKitPlatformColor *fontColor = nil;
-            if ([self respondsToSelector:@selector(fontColor)]) {
-                fontColor = [(id)self fontColor];
-            }
-            if (fontColor == nil && (value = [self valueForAnnotationKey:@"/DA"])) {
-                NSUInteger end = [value rangeOfString:@"rg"].location;
-                if (end != NSNotFound) {
-                    NSCharacterSet *numberChars = [NSCharacterSet characterSetWithCharactersInString:@"0123456789. "];
-                    NSUInteger start = end;
-                    while (start > 0 && [numberChars characterIsMember:[value characterAtIndex:start--]]) {}
-                    if (start < end) {
-                        NSScanner *scanner = [[NSScanner alloc] initWithString:[value substringWithRange:NSMakeRange(start, end - start)]];
-                        CGFloat c;
-                        NSMutableArray *array = [NSMutableArray array];
-                        while ([scanner scanDouble:&c])
-                            [array addObject:[NSNumber numberWithDouble:c]];
-                        fontColor = SKNColorFromArray(array);
+            if ([type isEqualToString:SKNStampString]) {
+                
+                if ([self respondsToSelector:@selector(stampName)])
+                    value = [self stampName];
+                else
+                    value = [self valueForAnnotationKey:@"/Name"];
+                if (value) {
+                    [dict setValue:value forKey:SKNPDFAnnotationNameKey];
+                    if ([[NSSet setWithObjects:@"/Comment", @"/Key", @"/Note", @"/Help", @"/NewParagraph", @"/Paragraph", @"/Insert", nil] containsObject:value]) {
+                        if ([self respondsToSelector:@selector(iconType)])
+                            [dict setValue:[NSNumber numberWithInteger:[(id)self iconType]] forKey:SKNPDFAnnotationIconTypeKey];
+                        else
+                            [dict setValue:[NSNumber numberWithInteger:SKNIconTypeFromAnnotationValue(value)] forKey:SKNPDFAnnotationIconTypeKey];
                     }
                 }
+                [dict setValue:appearanceImageForAnnotation(self) forKey:SKNPDFAnnotationImageKey];
+                
+            } else {
+                
+                if ([self respondsToSelector:@selector(iconType)])
+                    [dict setValue:[NSNumber numberWithInteger:[(id)self iconType]] forKey:SKNPDFAnnotationIconTypeKey];
+                else if ((value = [self valueForAnnotationKey:@"/Name"]))
+                    [dict setValue:[NSNumber numberWithInteger:SKNIconTypeFromAnnotationValue(value)] forKey:SKNPDFAnnotationIconTypeKey];
+                
             }
-            if (fontColor)
-                [dict setObject:fontColor forKey:SKNPDFAnnotationFontColorKey];
             
         } else if ([type isEqualToString:SKNWidgetString]) {
             
-            [dict removeObjectForKey:SKNPDFAnnotationContentsKey];
-            [dict removeObjectForKey:SKNPDFAnnotationColorKey];
-            [dict removeObjectForKey:SKNPDFAnnotationModificationDateKey];
-            [dict removeObjectForKey:SKNPDFAnnotationUserNameKey];
+            [dict removeObjectsForKeys:[NSArray arrayWithObjects:SKNPDFAnnotationContentsKey, SKNPDFAnnotationColorKey, SKNPDFAnnotationModificationDateKey, SKNPDFAnnotationUserNameKey, nil]];
             
             SKNPDFWidgetType widgetType = kSKNPDFWidgetTypeUnknown;
             if ([self respondsToSelector:@selector(widgetFieldType)]) {
@@ -906,7 +893,7 @@ static inline SKNPDFWidgetType SKNPDFWidgetTypeFromAnnotationValue(id value) {
             } else if ((value = [self valueForAnnotationKey:@"/FT"])) {
                 widgetType = SKNPDFWidgetTypeFromAnnotationValue(value);
             }
-            [dict setObject:[NSNumber numberWithInteger:widgetType] forKey:SKNPDFAnnotationWidgetTypeKey];
+            [dict setValue:[NSNumber numberWithInteger:widgetType] forKey:SKNPDFAnnotationWidgetTypeKey];
             
             NSString *fieldName = nil;
             if ([self respondsToSelector:@selector(fieldName)])
@@ -914,18 +901,18 @@ static inline SKNPDFWidgetType SKNPDFWidgetTypeFromAnnotationValue(id value) {
             if (fieldName == nil && (value = [self valueForAnnotationKey:@"/T"]) && [value isKindOfClass:stringClass])
                 fieldName = value;
             if (fieldName)
-                [dict setObject:fieldName forKey:SKNPDFAnnotationFieldNameKey];
+                [dict setValue:fieldName forKey:SKNPDFAnnotationFieldNameKey];
             
             if (widgetType == kSKNPDFWidgetTypeButton) {
                 if ([self respondsToSelector:@selector(buttonWidgetState)])
-                    [dict setObject:[NSNumber numberWithInteger:[self buttonWidgetState]] forKey:SKNPDFAnnotationStateKey];
+                    [dict setValue:[NSNumber numberWithInteger:[self buttonWidgetState]] forKey:SKNPDFAnnotationStateKey];
                 else if ((value = [self valueForAnnotationKey:@"/V"]))
-                    [dict setObject:[NSNumber numberWithInteger:[value isEqualToString:@"Off"] ? 0 : 1] forKey:SKNPDFAnnotationStateKey];
+                    [dict setValue:[NSNumber numberWithInteger:[value isEqualToString:@"Off"] ? 0 : 1] forKey:SKNPDFAnnotationStateKey];
             } else {
                 if ([self respondsToSelector:@selector(widgetStringValue)])
-                    [dict setObject:[self widgetStringValue] forKey:SKNPDFAnnotationStringValueKey];
+                    [dict setValue:[self widgetStringValue] forKey:SKNPDFAnnotationStringValueKey];
                 else if ((value = [self valueForAnnotationKey:@"/V"]))
-                    [dict setObject:value forKey:SKNPDFAnnotationStringValueKey];
+                    [dict setValue:value forKey:SKNPDFAnnotationStringValueKey];
             }
             
         }
@@ -944,37 +931,79 @@ static inline SKNPDFWidgetType SKNPDFWidgetTypeFromAnnotationValue(id value) {
 }
 
 - (NSString *)string {
-    if ([[self type] isEqualToString:SKNWidgetString]) {
-        if ([self respondsToSelector:@selector(valueForAnnotationKey:)]) {
-            SKNPDFWidgetType widgetType;
-            if ([self respondsToSelector:@selector(widgetFieldType)])
-                widgetType = SKNPDFWidgetTypeFromAnnotationValue([self widgetFieldType]);
-            else
-                widgetType = SKNPDFWidgetTypeFromAnnotationValue([self valueForAnnotationKey:@"/FT"]);
-            if (widgetType == kSKNPDFWidgetTypeButton) {
-                if ([self respondsToSelector:@selector(buttonWidgetState)])
-                    return [NSString stringWithFormat:@"%ld", (long)[self buttonWidgetState]];
-                else if ([self respondsToSelector:@selector(valueForAnnotationKey:)])
-                    return [[self valueForAnnotationKey:@"/V"] isEqual:@"Off"] ? @"0" : @"1";
-            } else {
-                if ([self respondsToSelector:@selector(widgetStringValue)])
-                    return [self widgetStringValue];
-                else if ([self respondsToSelector:@selector(valueForAnnotationKey:)])
-                    return [self valueForAnnotationKey:@"/V"];
-            }
+#if defined(PDFKIT_PLATFORM_IOS) || (defined(MAC_OS_X_VERSION_10_13) && MAC_OS_X_VERSION_MAX_ALLOWED >= MAC_OS_X_VERSION_10_13 && MAC_OS_X_VERSION_MIN_REQUIRED >= MAC_OS_X_VERSION_10_10)
+    if (@available(macOS 27.0, iOS 27.0, *)) {
+        if (isMarkupType([self type])) {
+            return [self valueForAnnotationKey:@"/SkimContents"] ?: [self contents];
         }
-        return nil;
     }
-    return [self contents];
+#endif
+    if ([[self type] isEqualToString:SKNWidgetString] == NO) {
+        return [self contents];
+    } else if ([self respondsToSelector:@selector(valueForAnnotationKey:)]) {
+        SKNPDFWidgetType widgetType;
+        if ([self respondsToSelector:@selector(widgetFieldType)])
+            widgetType = SKNPDFWidgetTypeFromAnnotationValue([self widgetFieldType]);
+        else
+            widgetType = SKNPDFWidgetTypeFromAnnotationValue([self valueForAnnotationKey:@"/FT"]);
+        if (widgetType == kSKNPDFWidgetTypeButton) {
+            if ([self respondsToSelector:@selector(buttonWidgetState)])
+                return [NSString stringWithFormat:@"%ld", (long)[self buttonWidgetState]];
+            else
+                return [[self valueForAnnotationKey:@"/V"] isEqual:@"Off"] ? @"0" : @"1";
+        } else {
+            if ([self respondsToSelector:@selector(widgetStringValue)])
+                return [self widgetStringValue];
+            else
+                return [self valueForAnnotationKey:@"/V"];
+        }
+    }
+    return nil;
 }
 
 - (void)setString:(NSString *)string {
-    [self setContents:string];
+#if defined(PDFKIT_PLATFORM_IOS) || (defined(MAC_OS_X_VERSION_10_13) && MAC_OS_X_VERSION_MAX_ALLOWED >= MAC_OS_X_VERSION_10_13 && MAC_OS_X_VERSION_MIN_REQUIRED >= MAC_OS_X_VERSION_10_10)
+    if (@available(macOS 27.0, iOS 27.0, *)) {
+        if (isMarkupType([self type])) {
+            if (string)
+                [self setValue:[string copy] forAnnotationKey:@"/SkimContents"];
+            else
+                [self removeValueForAnnotationKey:@"/SkimContents"];
+            return;
+        }
+    }
+#endif
+    if ([[self type] isEqualToString:SKNWidgetString] == NO) {
+        [self setContents:string];
+    } else if ([self respondsToSelector:@selector(setValue:forAnnotationKey:)]) {
+        SKNPDFWidgetType widgetType;
+        if ([self respondsToSelector:@selector(widgetFieldType)])
+            widgetType = SKNPDFWidgetTypeFromAnnotationValue([self widgetFieldType]);
+        else
+            widgetType = SKNPDFWidgetTypeFromAnnotationValue([self valueForAnnotationKey:@"/FT"]);
+        if (widgetType == kSKNPDFWidgetTypeButton) {
+            if ([self respondsToSelector:@selector(setButtonWidgetState:)])
+                [self setButtonWidgetState:[string integerValue]];
+            else if ([string boolValue] == NO)
+                [self setValue:@"Off" forAnnotationKey:@"/V"];
+            else if ([self respondsToSelector:@selector(widgetOnStateString)])
+                [self setValue:[self widgetOnStateString] forAnnotationKey:@"/V"];
+            else
+                [self setValue:@"On" forAnnotationKey:@"/V"];
+        } else {
+            if ([self respondsToSelector:@selector(setWidgetStringValue:)])
+                [self setWidgetStringValue:string];
+            else if (string)
+                [self setValue:string forAnnotationKey:@"/V"];
+            else
+                [self removeValueForAnnotationKey:@"/V"];
+        }
+    }
 }
 
 + (NSArray *)pointsFromSkimNotePath:(PDFKitPlatformBezierPath *)path {
     NSMutableArray *points = [NSMutableArray array];
-#if defined(PDFKIT_PLATFORM_IOS)
+#ifdef PDFKIT_PLATFORM_IOS
     CGPathApplyWithBlock([path CGPath], ^(const CGPathElement *element){
         CGPoint *p = element->points;
         NSUInteger i = 0;
@@ -1007,6 +1036,7 @@ static inline SKNPDFWidgetType SKNPDFWidgetTypeFromAnnotationValue(id value) {
     NSUInteger i, iMax = [points count];
     PDFPoint point, controlPoint1, diff;
     CGFloat d2;
+    BOOL wasEdge = YES;
     
     for (i = 0; i < iMax; i++) {
         id pointValue = [points objectAtIndex:i];
@@ -1016,61 +1046,86 @@ static inline SKNPDFWidgetType SKNPDFWidgetTypeFromAnnotationValue(id value) {
         if (i == 0) {
             [path moveToPoint:point];
         } else if (i == 1) {
-            d2 = sqrt(diff.x * diff.x + diff.y * diff.y);
             diff.x = point.x - prevPoint.x;
             diff.y = point.y - prevPoint.y;
+            d2 = sqrt(diff.x * diff.x + diff.y * diff.y);
             controlPoint1 = prevPoint;
         } else {
             PDFPoint diff1, controlPoint2;
             CGFloat d0, d1;
             
             diff1 = diff;
+            d1 = d2;
+            
             diff.x = point.x - prevPoint.x;
             diff.y = point.y - prevPoint.y;
-            
-            d1 = d2;
             d2 = sqrt(diff.x * diff.x + diff.y * diff.y);
-            d0 = sqrt(d1 * d2);
-            
-            diff1.x = d2 * diff1.x + d1 * diff.x;
-            diff1.y = d2 * diff1.y + d1 * diff.y;
             
             controlPoint2 = prevPoint;
-            if (d2 > 0.0) {
+            if (d1 > 0.0 && d2 > 0.0) {
+                diff1.x = d2 * diff1.x + d1 * diff.x;
+                diff1.y = d2 * diff1.y + d1 * diff.y;
+                d0 = sqrt(d1 * d2);
+                
                 controlPoint2.x -= diff1.x / (3.0 * (d0 + d2));
                 controlPoint2.y -= diff1.y / (3.0 * (d0 + d2));
             }
             
-#if defined(PDFKIT_PLATFORM_IOS)
-            [path addCurveToPoint:prevPoint controlPoint1:controlPoint1 controlPoint2:controlPoint2];
+#ifdef PDFKIT_PLATFORM_IOS
+            if (d1 <= 0.0 || (d2 <= 0 && wasEdge))
+                [path addLineToPoint:prevPoint];
+            else
+                [path addCurveToPoint:prevPoint controlPoint1:controlPoint1 controlPoint2:controlPoint2];
 #else
-            [path curveToPoint:prevPoint controlPoint1:controlPoint1 controlPoint2:controlPoint2];
+            if (d1 <= 0.0 || (d2 <= 0 && wasEdge))
+                [path lineToPoint:prevPoint];
+            else
+                [path curveToPoint:prevPoint controlPoint1:controlPoint1 controlPoint2:controlPoint2];
 #endif
             
             controlPoint1 = prevPoint;
-            if (d1 > 0.0) {
+            if (d1 > 0.0 && d2 > 0.0) {
                 controlPoint1.x += diff1.x / (3.0 * (d0 + d1));
                 controlPoint1.y += diff1.y / (3.0 * (d0 + d1));
             }
+            
+            wasEdge = d1 <= 0.0;
         }
     }
     
-#if defined(PDFKIT_PLATFORM_IOS)
-    if (iMax == 2)
+#ifdef PDFKIT_PLATFORM_IOS
+    if (iMax == 2 || d2 <= 0.0 || wasEdge)
         [path addLineToPoint:point];
     else if (iMax > 2)
         [path addCurveToPoint:point controlPoint1:controlPoint1 controlPoint2:point];
 #else
-    if (iMax == 2)
+    if (iMax == 2 || d2 <= 0.0 || wasEdge)
         [path lineToPoint:point];
     else if (iMax > 2)
         [path curveToPoint:point controlPoint1:controlPoint1 controlPoint2:point];
 #endif
 }
 
-#if !defined(PDFKIT_PLATFORM_IOS)
-
-+ (void)addPoint:(NSPoint)point toSkimNotesPath:(NSBezierPath *)path {
++ (void)addPoint:(PDFPoint)point toSkimNotesPath:(PDFKitPlatformBezierPath *)path {
+#ifdef PDFKIT_PLATFORM_IOS
+    NSMutableArray *points = [NSMutableArray array];
+    
+    CGPathApplyWithBlock([path CGPath], ^(const CGPathElement *element){
+        CGPoint *p = element->points;
+        NSUInteger i = 0;
+        switch (element->type) {
+            case kCGPathElementAddQuadCurveToPoint: i = 1; break;
+            case kCGPathElementAddCurveToPoint: i = 2; break;
+            case kCGPathElementCloseSubpath: return;
+            default: i = 0; break;
+        }
+        [points addObject:[NSValue valueWithCGPoint:p[i]]];
+    });
+    
+    [points addObject:[NSValue valueWithCGPoint:point]];
+    
+    [self setPoints:points ofSkimNotePath:path];
+#else
     NSUInteger count = [path elementCount];
     
     if (count == 0) {
@@ -1096,18 +1151,18 @@ static inline SKNPDFWidgetType SKNPDFWidgetTypeFromAnnotationValue(id value) {
         
         diff1.x = point1.x - point0.x;
         diff1.y = point1.y - point0.y;
+        d1 = sqrt(diff1.x * diff1.x + diff1.y * diff1.y);
+        
         diff2.x = point.x - point1.x;
         diff2.y = point.y - point1.y;
-        
-        d1 = sqrt(diff1.x * diff1.x + diff1.y * diff1.y);
         d2 = sqrt(diff2.x * diff2.x + diff2.y * diff2.y);
-        d0 = sqrt(d1 * d2);
-        
-        diff1.x = d2 * diff1.x + d1 * diff2.x;
-        diff1.y = d2 * diff1.y + d1 * diff2.y;
         
         controlPoint = point1;
-        if (d2 > 0.0) {
+        if (d1 > 0.0 && d2 > 0.0) {
+            diff1.x = d2 * diff1.x + d1 * diff2.x;
+            diff1.y = d2 * diff1.y + d1 * diff2.y;
+            d0 = sqrt(d1 * d2);
+            
             controlPoint.x -= diff1.x / (3.0 * (d0 + d2));
             controlPoint.y -= diff1.y / (3.0 * (d0 + d2));
         }
@@ -1115,30 +1170,51 @@ static inline SKNPDFWidgetType SKNPDFWidgetTypeFromAnnotationValue(id value) {
         if (elt == NSCurveToBezierPathElement) {
             points[1] = controlPoint;
             [path setAssociatedPoints:points atIndex:count - 1];
-        } else if (count == 2) {
+        } else if (count == 2 && d1 > 0.0) {
             [path removeAllPoints];
             [path moveToPoint:point0];
             [path curveToPoint:point1 controlPoint1:point0 controlPoint2:controlPoint];
         }
         
         controlPoint = point1;
-        if (d1 > 0.0) {
+        if (d1 > 0.0 && d2 > 0.0) {
             controlPoint.x += diff1.x / (3.0 * (d0 + d1));
             controlPoint.y += diff1.y / (3.0 * (d0 + d1));
         }
         
-        [path curveToPoint:point controlPoint1:controlPoint controlPoint2:point];
+        if (d2 > 0.0)
+            [path curveToPoint:point controlPoint1:controlPoint controlPoint2:point];
+        else
+            [path lineToPoint:point];
         
     }
-}
-
 #endif
+}
 
 @end
 
 #pragma mark -
 
-#if !defined(PDFKIT_PLATFORM_IOS)
+#ifdef SKIMNOTES_USE_LEGACY_PDFANNOTATION_SUBCLASSES
+
+@implementation PDFAnnotation (SKNLegacyExtensions)
+
+- (id)initSkimNoteWithBounds:(NSRect)bounds {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    self = [self initWithBounds:bounds];
+#pragma clang diagnostic pop
+    if (self) {
+        [self setShouldPrint:YES];
+        [self setSkimNote:YES];
+        [self setUserName:nil];
+    }
+    return self;
+}
+
+@end
+
+#pragma mark -
 
 @implementation PDFAnnotationCircle (SKNExtensions)
 
@@ -1160,6 +1236,14 @@ static inline SKNPDFWidgetType SKNPDFWidgetTypeFromAnnotationValue(id value) {
     NSMutableDictionary *dict = [self genericSkimNoteProperties];
     [dict setValue:[self interiorColor] forKey:SKNPDFAnnotationInteriorColorKey];
     return dict;
+}
+
+- (NSString *)string {
+    return [self contents];
+}
+
+- (void)setString:(NSString *)string {
+    [self setContents:string];
 }
 
 @end
@@ -1186,6 +1270,14 @@ static inline SKNPDFWidgetType SKNPDFWidgetTypeFromAnnotationValue(id value) {
     NSMutableDictionary *dict = [self genericSkimNoteProperties];
     [dict setValue:[self interiorColor] forKey:SKNPDFAnnotationInteriorColorKey];
     return dict;
+}
+
+- (NSString *)string {
+    return [self contents];
+}
+
+- (void)setString:(NSString *)string {
+    [self setContents:string];
 }
 
 @end
@@ -1231,6 +1323,14 @@ static inline SKNPDFWidgetType SKNPDFWidgetTypeFromAnnotationValue(id value) {
     return dict;
 }
 
+- (NSString *)string {
+    return [self contents];
+}
+
+- (void)setString:(NSString *)string {
+    [self setContents:string];
+}
+
 @end
 
 #pragma mark -
@@ -1274,57 +1374,27 @@ static inline SKNPDFWidgetType SKNPDFWidgetTypeFromAnnotationValue(id value) {
     return dict;
 }
 
+- (NSString *)string {
+    return [self contents];
+}
+
+- (void)setString:(NSString *)string {
+    [self setContents:string];
+}
+
 @end
 
 #pragma mark -
 
 @implementation PDFAnnotationMarkup (SKNExtensions)
-/*
- http://www.cocoabuilder.com/archive/message/cocoa/2007/2/16/178891
- The docs are wrong (as is Adobe's spec).  The ordering on the rotated page is:
- --------
- | 0  1 |
- | 2  3 |
- --------
- */
-
-static inline void swapPoints(NSPoint p[4], NSUInteger i, NSUInteger j) {
-    NSPoint tmp = p[i];
-    p[i] = p[j];
-    p[j] = tmp;
-}
 
 - (id)initSkimNoteWithProperties:(NSDictionary *)dict{
     self = [super initSkimNoteWithProperties:dict];
     if (self) {
         Class arrayClass = [NSArray class];
         NSArray *pointStrings = [dict objectForKey:SKNPDFAnnotationQuadrilateralPointsKey];
-        if ([pointStrings isKindOfClass:arrayClass]) {
-            // fix the order, as we have done it wrong for a long time
-            NSUInteger i, iMax = [pointStrings count] / 4;
-            NSMutableArray *quadPoints = [[NSMutableArray alloc] initWithCapacity:4 * iMax];
-            for (i = 0; i < iMax; i++) {
-                NSPoint p[4];
-                NSUInteger j;
-                for (j = 0; j < 4; j++)
-                    p[j] = NSPointFromString([pointStrings objectAtIndex:4 * i + j]);
-                // p[0]-p[1] should be in the same direction as p[2]-p[3]
-                if ((p[1].x - p[0].x) * (p[3].x - p[2].x) + (p[1].y - p[0].y) * (p[3].y - p[2].y) < 0.0) {
-                    swapPoints(p, 2, 3);
-                }
-                // p[0], p[1], p[2] should be ordered clockwise
-                if ((p[1].y - p[0].y) * (p[2].x - p[0].x) - (p[1].x - p[0].x) * (p[2].y - p[0].y) < 0.0) {
-                    swapPoints(p, 0, 2);
-                    swapPoints(p, 1, 3);
-                }
-                for (j = 0; j < 4; j++) {
-                    NSValue *value = [[NSValue alloc] initWithBytes:&p[j] objCType:@encode(NSPoint)];
-                    [quadPoints addObject:value];
-                }
-            }
-            [self setQuadrilateralPoints:quadPoints];
-        }
-        
+        if ([pointStrings isKindOfClass:arrayClass])
+            [self setQuadrilateralPoints:quadrilateralPointsFromPointStrings(pointStrings)];
     }
     return self;
 }
@@ -1333,13 +1403,82 @@ static inline void swapPoints(NSPoint p[4], NSUInteger i, NSUInteger j) {
     NSMutableDictionary *dict = [self genericSkimNoteProperties];
     NSArray *quadPoints = [self quadrilateralPoints];
     if (quadPoints) {
-        NSUInteger i, iMax = [quadPoints count];
-        NSMutableArray *quadPointStrings = [[NSMutableArray alloc] initWithCapacity:iMax];
-        for (i = 0; i < iMax; i++)
-            [quadPointStrings addObject:NSStringFromPoint([[quadPoints objectAtIndex:i] pointValue])];
+        NSMutableArray *quadPointStrings = [[NSMutableArray alloc] initWithCapacity:[quadPoints count]];
+        for (NSValue *quadPoint in quadPoints)
+            [quadPointStrings addObject:NSStringFromPoint([quadPoint pointValue])];
         [dict setValue:quadPointStrings forKey:SKNPDFAnnotationQuadrilateralPointsKey];
     }
     return dict;
+}
+
+- (NSString *)string {
+#if defined(PDFKIT_PLATFORM_IOS) || (defined(MAC_OS_X_VERSION_10_13) && MAC_OS_X_VERSION_MAX_ALLOWED >= MAC_OS_X_VERSION_10_13 && MAC_OS_X_VERSION_MIN_REQUIRED >= MAC_OS_X_VERSION_10_10)
+    if (@available(macOS 27.0, iOS 27.0, *))
+        return [self valueForAnnotationKey:@"/SkimContents"] ?: [self contents];
+    else
+#endif
+        return [self contents];
+}
+
+- (void)setString:(NSString *)string {
+#if defined(PDFKIT_PLATFORM_IOS) || (defined(MAC_OS_X_VERSION_10_13) && MAC_OS_X_VERSION_MAX_ALLOWED >= MAC_OS_X_VERSION_10_13 && MAC_OS_X_VERSION_MIN_REQUIRED >= MAC_OS_X_VERSION_10_10)
+    if (@available(macOS 27.0, iOS 27.0, *)) {
+        if (string)
+            [self setValue:[string copy] forAnnotationKey:@"/SkimContents"];
+        else
+            [self removeValueForAnnotationKey:@"/SkimContents"];
+    } else
+#endif
+        [self setContents:string];
+}
+
+@end
+
+#pragma mark -
+
+@implementation PDFAnnotationInk (SKNExtensions)
+
+- (id)initSkimNoteWithProperties:(NSDictionary *)dict{
+    self = [super initSkimNoteWithProperties:dict];
+    if (self) {
+        Class arrayClass = [NSArray class];
+        Class selfClass = [self class];
+        NSArray *pointLists = [dict objectForKey:SKNPDFAnnotationPointListsKey];
+        if ([pointLists isKindOfClass:arrayClass]) {
+            for (NSArray *pointStrings in pointLists) {
+                if ([pointStrings isKindOfClass:arrayClass]) {
+                    NSBezierPath *path = [[NSBezierPath alloc] init];
+                    [selfClass setPoints:pointStrings ofSkimNotePath:path];
+                    [self addBezierPath:path];
+                }
+            }
+        }
+    }
+    return self;
+}
+
+- (NSDictionary *)SkimNoteProperties{
+    NSMutableDictionary *dict = [self genericSkimNoteProperties];
+    NSArray *paths = [self paths];
+    if (paths) {
+        Class selfClass = [self class];
+        NSMutableArray *pointLists = [[NSMutableArray alloc] initWithCapacity:[paths count]];
+        for (NSBezierPath *path in paths) {
+            NSArray *pointStrings = [selfClass pointsFromSkimNotePath:path];
+            if ([pointStrings count])
+                [pointLists addObject:pointStrings];
+        }
+        [dict setValue:pointLists forKey:SKNPDFAnnotationPointListsKey];
+    }
+    return dict;
+}
+
+- (NSString *)string {
+    return [self contents];
+}
+
+- (void)setString:(NSString *)string {
+    [self setContents:string];
 }
 
 @end
@@ -1362,6 +1501,14 @@ static inline void swapPoints(NSPoint p[4], NSUInteger i, NSUInteger j) {
     NSMutableDictionary *dict = [self genericSkimNoteProperties];
     [dict setValue:[NSNumber numberWithInteger:[self iconType]] forKey:SKNPDFAnnotationIconTypeKey];
     return dict;
+}
+
+- (NSString *)string {
+    return [self contents];
+}
+
+- (void)setString:(NSString *)string {
+    [self setContents:string];
 }
 
 @end
@@ -1394,49 +1541,12 @@ static inline void swapPoints(NSPoint p[4], NSUInteger i, NSUInteger j) {
     return dict;
 }
 
-@end
-
-#pragma mark -
-
-@implementation PDFAnnotationInk (SKNExtensions)
-
-- (id)initSkimNoteWithProperties:(NSDictionary *)dict{
-    self = [super initSkimNoteWithProperties:dict];
-    if (self) {
-        Class arrayClass = [NSArray class];
-        Class selfClass = [self class];
-        NSArray *pointLists = [dict objectForKey:SKNPDFAnnotationPointListsKey];
-        if ([pointLists isKindOfClass:arrayClass]) {
-            NSUInteger i, iMax = [pointLists count];
-            for (i = 0; i < iMax; i++) {
-                NSArray *pointStrings = [pointLists objectAtIndex:i];
-                if ([pointStrings isKindOfClass:arrayClass]) {
-                    NSBezierPath *path = [[NSBezierPath alloc] init];
-                    [selfClass setPoints:pointStrings ofSkimNotePath:path];
-                    [self addBezierPath:path];
-                }
-            }
-        }
-    }
-    return self;
+- (NSString *)string {
+    return [self contents];
 }
 
-- (NSDictionary *)SkimNoteProperties{
-    NSMutableDictionary *dict = [self genericSkimNoteProperties];
-    NSArray *paths = [self paths];
-    if (paths) {
-        Class selfClass = [self class];
-        NSUInteger i, iMax = [paths count];
-        NSMutableArray *pointLists = [[NSMutableArray alloc] initWithCapacity:iMax];
-        for (i = 0; i < iMax; i++) {
-            NSBezierPath *path = [paths objectAtIndex:i];
-            NSArray *pointStrings = [selfClass pointsFromSkimNotePath:path];
-            if ([pointStrings count])
-                [pointLists addObject:pointStrings];
-        }
-        [dict setValue:pointLists forKey:SKNPDFAnnotationPointListsKey];
-    }
-    return dict;
+- (void)setString:(NSString *)string {
+    [self setContents:string];
 }
 
 @end
@@ -1452,8 +1562,7 @@ static inline void swapPoints(NSPoint p[4], NSUInteger i, NSUInteger j) {
         NSString *stringValue = [dict objectForKey:SKNPDFAnnotationStringValueKey];
         if ([stringValue isKindOfClass:stringClass])
             [self setStringValue:stringValue];
-        if ([self respondsToSelector:@selector(setModificationDate:)])
-            [self setModificationDate:nil];
+        [self setModificationDate:nil];
     }
     return self;
 }
@@ -1491,8 +1600,7 @@ static inline void swapPoints(NSPoint p[4], NSUInteger i, NSUInteger j) {
         NSNumber *state = [dict objectForKey:SKNPDFAnnotationStateKey];
         if ([state respondsToSelector:@selector(integerValue)])
             [self setState:[state integerValue]];
-        if ([self respondsToSelector:@selector(setModificationDate:)])
-            [self setModificationDate:nil];
+        [self setModificationDate:nil];
     }
     return self;
 }
@@ -1531,8 +1639,7 @@ static inline void swapPoints(NSPoint p[4], NSUInteger i, NSUInteger j) {
         NSString *stringValue = [dict objectForKey:SKNPDFAnnotationStringValueKey];
         if ([stringValue isKindOfClass:stringClass])
             [self setStringValue:stringValue];
-        if ([self respondsToSelector:@selector(setModificationDate:)])
-            [self setModificationDate:nil];
+        [self setModificationDate:nil];
     }
     return self;
 }
@@ -1559,5 +1666,553 @@ static inline void swapPoints(NSPoint p[4], NSUInteger i, NSUInteger j) {
 }
 
 @end
+
+#endif
+
+#pragma mark -
+
+#ifndef PDFKIT_PLATFORM_IOS
+@interface SKNPDFAnnotationNote ()
+@property (nonatomic, readonly) NSTextStorage *mutableText;
+@property (nonatomic, strong, nullable) NSArray *texts;
+@end
+#endif
+
+@implementation SKNPDFAnnotationNote
+
+@synthesize text = _text;
+@synthesize image = _image;
+@dynamic drawsImage;
+#ifndef PDFKIT_PLATFORM_IOS
+@dynamic mutableText;
+@synthesize texts = _texts;
+#endif
+
+- (void)updateContents {
+    NSMutableString *contents = [NSMutableString string];
+    NSString *string = [self string];
+    if ([string length])
+        [contents appendString:string];
+    if ([_text length]) {
+        [contents appendString:@"  "];
+        [contents appendString:[_text string]];
+    }
+    [super setContents:contents];
+}
+
+- (id)initSkimNoteWithProperties:(NSDictionary *)dict{
+    self = [super initSkimNoteWithProperties:dict];
+    if (self) {
+        Class attrStringClass = [NSAttributedString class];
+        Class stringClass = [NSString class];
+        Class imageClass = [PDFKitPlatformImage class];
+        Class dataClass = [NSData class];
+        NSString *aName = [dict objectForKey:SKNPDFAnnotationNameKey];
+        NSAttributedString *aText = [dict objectForKey:SKNPDFAnnotationTextKey];
+        PDFKitPlatformImage *anImage = [dict objectForKey:SKNPDFAnnotationImageKey];
+        NSNumber *drawImage = [dict objectForKey:SKNPDFAnnotationDrawsImageKey];
+        if ([aName isKindOfClass:stringClass] && [self respondsToSelector:@selector(setValue:forAnnotationKey:)])
+            [self setValue:aName forAnnotationKey:@"/Name"];
+        if ([drawImage respondsToSelector:@selector(boolValue)])
+            [self setDrawsImage:[drawImage boolValue]];
+        else
+            [self setDrawsImage:[[dict objectForKey:SKNPDFAnnotationTypeKey] isEqualToString:SKNStampString]];
+        if ([anImage isKindOfClass:imageClass])
+            _image = anImage;
+        else if ([anImage isKindOfClass:dataClass])
+            _image = [[PDFKitPlatformImage alloc] initWithData:(NSData *)anImage];
+        if ([aText isKindOfClass:stringClass])
+            aText = [[NSAttributedString alloc] initWithString:(NSString *)aText];
+        else if ([aText isKindOfClass:dataClass])
+            aText = [[NSAttributedString alloc] initWithData:(NSData *)aText options:[NSDictionary dictionary] documentAttributes:NULL error:NULL];
+        if ([aText isKindOfClass:attrStringClass])
+            [self setText:aText];
+        [self updateContents];
+    }
+    return self;
+}
+
+- (NSDictionary *)SkimNoteProperties{
+    NSMutableDictionary *dict = [self genericSkimNoteProperties];
+    [dict setValue:[NSNumber numberWithInteger:[self iconType]] forKey:SKNPDFAnnotationIconTypeKey];
+    if ([self drawsImage]) {
+        [dict setValue:[NSNumber numberWithBool:YES] forKey:SKNPDFAnnotationDrawsImageKey];
+        if ([self respondsToSelector:@selector(valueForAnnotationKey:)]) {
+            NSString *name = [self valueForAnnotationKey:@"/Name"];
+            if (name && [[NSSet setWithObjects:@"/Comment", @"/Key", @"/Note", @"/Help", @"/NewParagraph", @"/Paragraph", @"/Insert", nil] containsObject:name] == NO)
+                [dict setValue:name forKey:SKNPDFAnnotationNameKey];
+        }
+    }
+    [dict setValue:[self text] forKey:SKNPDFAnnotationTextKey];
+    [dict setValue:[self image] forKey:SKNPDFAnnotationImageKey];
+    return dict;
+}
+
+- (NSString *)type {
+    return SKNNoteString;
+}
+
+- (BOOL)drawsImage {
+#if !defined(MAC_OS_X_VERSION_10_12) || MAC_OS_X_VERSION_MIN_REQUIRED < MAC_OS_X_VERSION_10_12
+    return _drawsImage;
+#else
+    return [[self valueForAnnotationKey:@"/Subtype"] isEqualToString:@"/Stamp"];
+#endif
+}
+
+- (void)setDrawsImage:(BOOL)drawsImage {
+#if !defined(MAC_OS_X_VERSION_10_12) || MAC_OS_X_VERSION_MIN_REQUIRED < MAC_OS_X_VERSION_10_12
+    _drawsImage = drawsImage;
+    if ([self respondsToSelector:@selector(setValue:forAnnotationKey:)])
+#endif
+    [self setValue:drawsImage ? @"/Stamp" : @"/Text" forAnnotationKey:@"/Subtype"];
+}
+
+- (NSString *)string {
+#if !defined(MAC_OS_X_VERSION_10_12) || MAC_OS_X_VERSION_MIN_REQUIRED < MAC_OS_X_VERSION_10_12
+    return _string;
+#else
+    return [self valueForAnnotationKey:@"/SkimContents"];
+#endif
+}
+
+- (void)setString:(NSString *)string {
+#if !defined(MAC_OS_X_VERSION_10_12) || MAC_OS_X_VERSION_MIN_REQUIRED < MAC_OS_X_VERSION_10_12
+    _string = [string copy];
+#else
+    if (string)
+        [self setValue:[string copy] forAnnotationKey:@"/SkimContents"];
+    else
+        [self removeValueForAnnotationKey:@"/SkimContents"];
+#endif
+    // update the contents to string + text
+    [self updateContents];
+}
+
+#ifdef PDFKIT_PLATFORM_IOS
+
+- (void)setText:(NSAttributedString *)text {
+    if (_text != text) {
+        _text = [text copy];
+        // update the contents to string + text
+        [self updateContents];
+    }
+}
+
+- (void)drawWithBox:(PDFDisplayBox)box inContext:(CGContextRef)context {
+    if ([self drawsImage] && [self hasAppearanceStream] == NO && [self image] != nil) {
+        NSRect bounds = [self bounds];
+        CGContextSaveGState(context);
+        [[self page] transformContext:context forBox:box];
+        UIGraphicsPushContext(context);
+        CGContextTranslateCTM(context, CGRectGetMinX(bounds), CGRectGetMaxY(bounds));
+        CGContextScaleCTM(context, 1.0, -1.0);
+        bounds.origin = CGPointZero;
+        [[self image] drawInRect:bounds];
+        UIGraphicsPopContext(context);
+        CGContextRestoreGState(context);
+    } else {
+        [super drawWithBox:box inContext:context];
+    }
+}
+
+#else
+
+- (void)setText:(NSAttributedString *)text {
+    if ([self mutableText] != text) {
+        // edit the textStorage, this will trigger KVO and update the text automatically
+        if (text)
+            [_textStorage replaceCharactersInRange:NSMakeRange(0, [_textStorage length]) withAttributedString:text];
+        else
+            [_textStorage deleteCharactersInRange:NSMakeRange(0, [_textStorage length])];
+    }
+}
+
+// changes to text are made through textStorage, this allows Skim to provide edits through AppleScript, which works directly on the textStorage
+// KVO is triggered manually when the textStorage is edited, either through setText: or through some other means, e.g. through AppleScript
++ (BOOL)automaticallyNotifiesObserversForKey:(NSString *)key {
+    if ([key isEqualToString:SKNPDFAnnotationTextKey])
+        return NO;
+    else
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+        return [super automaticallyNotifiesObserversForKey:key];
+#pragma clang diagnostic pop
+}
+
+- (void)textDidChange:(NSNotification *)notification {
+    // texts should be an array of objects wrapping the text of the note, used by Skim to provide a data source for the children in the outlineView
+    [_texts makeObjectsPerformSelector:@selector(willChangeValueForKey:) withObject:SKNPDFAnnotationTextKey];
+    // trigger KVO manually
+    [self willChangeValueForKey:SKNPDFAnnotationTextKey];
+    // update the text
+    _text = [[NSAttributedString alloc] initWithAttributedString:_textStorage];
+    [self didChangeValueForKey:SKNPDFAnnotationTextKey];
+    [_texts makeObjectsPerformSelector:@selector(didChangeValueForKey:) withObject:SKNPDFAnnotationTextKey];
+    // update the contents to string + text
+    [self updateContents];
+}
+
+- (NSTextStorage *)mutableText {
+    if (_textStorage == nil) {
+        _textStorage = [[NSTextStorage alloc] init];
+        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(textDidChange:) name:NSTextStorageDidProcessEditingNotification object:_textStorage];
+    }
+    return _textStorage;
+}
+
+#if !defined(MAC_OS_X_VERSION_10_15) || MAC_OS_X_VERSION_MIN_REQUIRED < MAC_OS_X_VERSION_10_15
+static inline void drawIcon(CGContextRef context, NSRect bounds, PDFTextAnnotationIconType iconType);
+#define SKNAppKitVersionNumber10_12 1504
+#define SKNAppKitVersionNumber10_14 1671
+#endif
+
+- (void)drawWithBox:(PDFDisplayBox)box inContext:(CGContextRef)context {
+    if ([self drawsImage] && [self hasAppearanceStream] == NO && [self image] != nil) {
+        CGContextSaveGState(context);
+        [[self page] transformContext:context forBox:box];
+        [NSGraphicsContext saveGraphicsState];
+        [NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithCGContext:context flipped:NO]];
+        [[self image] drawInRect:[self bounds]];
+        [NSGraphicsContext restoreGraphicsState];
+        CGContextRestoreGState(context);
+#if !defined(MAC_OS_X_VERSION_10_15) || MAC_OS_X_VERSION_MIN_REQUIRED < MAC_OS_X_VERSION_10_15
+    } else if ([self hasAppearanceStream] == NO && floor(NSAppKitVersionNumber) <= SKNAppKitVersionNumber10_14 && floor(NSAppKitVersionNumber) >= SKNAppKitVersionNumber10_12) {
+        // on 10.12 through 10.14 draws based on the type rather than the /Subtype
+        // as PDFKit does not know type Note we need to draw ourselves
+        // type Text does just draws a dumb filled square anyway
+        NSRect bounds = [self bounds];
+        CGContextSaveGState(context);
+        [[self page] transformContext:context forBox:box];
+        if (NSWidth(bounds) > 2.0 && NSHeight(bounds) > 2.0) {
+            CGContextSetFillColorWithColor(context, [[self color] CGColor]);
+            CGContextSetStrokeColorWithColor(context, CGColorGetConstantColor(kCGColorBlack));
+            drawIcon(context, bounds, [self iconType]);
+        } else {
+            CGContextSetFillColorWithColor(context, CGColorGetConstantColor(kCGColorBlack));
+            CGContextFillRect(context, NSRectToCGRect(bounds));
+        }
+        CGContextRestoreGState(context);
+#endif
+    } else {
+        [super drawWithBox:box inContext:context];
+    }
+}
+
+#if !defined(MAC_OS_X_VERSION_10_12) || MAC_OS_X_VERSION_MIN_REQUIRED < MAC_OS_X_VERSION_10_12
+
+- (void)drawWithBox:(PDFDisplayBox)box {
+    if ([self drawsImage] && [self hasAppearanceStream] == NO && [self image] != nil) {
+        [NSGraphicsContext saveGraphicsState];
+        [[self page] transformContextForBox:box];
+        [[self image] drawInRect:[self bounds]];
+        [NSGraphicsContext restoreGraphicsState];
+    } else {
+        [super drawWithBox:box];
+    }
+}
+
+#endif
+
+#endif
+
+@end
+
+#pragma mark -
+
+#ifdef PDFKIT_PLATFORM_IOS
+
+static inline UIImage *appearanceImageForAnnotation(PDFAnnotation *annotation) {
+    CGRect rect = [annotation bounds];
+    if (CGRectIsEmpty(rect))
+        return nil;
+    BOOL needsRemove = NO;
+    PDFPage *page = [annotation page];
+    if (page == nil) {
+        page = [[PDFPage alloc] init];
+        [page setBounds:CGRectMake(0.0, 0.0, CGRectGetMaxX(rect), CGRectGetMaxY(rect)) forBox:kPDFDisplayBoxMediaBox];
+        [page addAnnotation:annotation];
+        needsRemove = YES;
+    }
+    CGRect bounds = [page boundsForBox:kPDFDisplayBoxMediaBox];
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:rect.size];
+    UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        CGContextRef *ctxt = [context CGContext];
+        CGContextScaleCTM(ctxt, 1.0, -1.0);
+        switch ([page rotation]) {
+            case 0:
+                CGContextTranslateCTM(ctxt, CGRectGetMinX(bounds) - CGRectGetMinX(rect), CGRectGetMinY(bounds) - CGRectGetMaxY(rect));
+                break;
+            case 90:
+                CGContextTranslateCTM(ctxt, CGRectGetMaxX(bounds) - CGRectGetMinX(rect), CGRectGetMinY(bounds) - CGRectGetMaxY(rect));
+                break;
+            case 180:
+                CGContextTranslateCTM(ctxt, CGRectGetMaxX(bounds) - CGRectGetMinX(rect), CGRectGetMaxY(bounds) - CGRectGetMaxY(rect));
+                break;
+            case 270:
+                CGContextTranslateCTM(ctxt, CGRectGetMinX(bounds) - CGRectGetMinX(rect), CGRectGetMaxY(bounds) - CGRectGetMaxY(rect));
+                break;
+        }
+        CGContextRotateCTM(ctx, [page rotation] * M_PI / 180.0);
+        [annotation drawWithBox:kPDFDisplayBoxMediaBox inContext:ctxt];
+    }];
+    if (needsRmove)
+        [page removeAnnotation:annotation];
+    return image;
+}
+
+static inline NSArray *quadrilateralPointsFromPointStrings(NSArray *pointStrings) {
+    NSMutableArray *quadPoints = [[NSMutableArray alloc] initWithCapacity:[pointStrings count]];
+    for (NSString *pointString in pointStrings) {
+        CGPoint p = CGPointFromString(pointString);
+        [quadPoints addObject:[[NSValue alloc] initWithBytes:&p objCType:@encode(CGPoint)]];
+    }
+}
+
+#else
+
+static inline NSImage *appearanceImageForAnnotation(PDFAnnotation *annotation) {
+    NSRect rect = [annotation bounds];
+    if (NSIsEmptyRect(rect))
+        return nil;
+    BOOL needsRemove = NO;
+    PDFPage *page = [annotation page];
+    if (page == nil) {
+        page = [[PDFPage alloc] init];
+        [page setBounds:NSMakeRect(0.0, 0.0, NSMaxX(rect), NSMaxY(rect)) forBox:kPDFDisplayBoxMediaBox];
+        [page addAnnotation:annotation];
+        needsRemove = YES;
+    }
+    NSRect bounds = [page boundsForBox:kPDFDisplayBoxMediaBox];
+    NSImage *image = [[NSImage alloc] initWithSize:rect.size];
+    [image lockFocus];
+    NSAffineTransform *transform = [NSAffineTransform transform];
+    switch ([page rotation]) {
+        case 0:   [transform translateXBy:NSMinX(bounds) - NSMinX(rect) yBy:NSMinY(bounds) - NSMinY(rect)]; break;
+        case 90:  [transform translateXBy:NSMaxX(bounds) - NSMinX(rect) yBy:NSMinY(bounds) - NSMinY(rect)]; break;
+        case 180: [transform translateXBy:NSMaxX(bounds) - NSMinX(rect) yBy:NSMaxY(bounds) - NSMinY(rect)]; break;
+        case 270: [transform translateXBy:NSMinX(bounds) - NSMinX(rect) yBy:NSMaxY(bounds) - NSMinY(rect)]; break;
+    }
+    [transform rotateByDegrees:[page rotation]];
+    [transform concat];
+#if !defined(MAC_OS_X_VERSION_10_12) || MAC_OS_X_VERSION_MIN_REQUIRED < MAC_OS_X_VERSION_10_12
+    if ([annotation respondsToSelector:@selector(drawWithBox:inContext:)])
+        [annotation drawWithBox:kPDFDisplayBoxMediaBox inContext:[[NSGraphicsContext currentContext] graphicsPort]];
+    else
+        [annotation drawWithBox:kPDFDisplayBoxMediaBox];
+#else
+    [annotation drawWithBox:kPDFDisplayBoxMediaBox inContext:[[NSGraphicsContext currentContext] CGContext]];
+#endif
+    [image unlockFocus];
+    if (needsRemove)
+        [page removeAnnotation:annotation];
+    return image;
+}
+
+/*
+ http://www.cocoabuilder.com/archive/message/cocoa/2007/2/16/178891
+ The docs are wrong (as is Adobe's spec).  The ordering on the rotated page is:
+ --------
+ | 0  1 |
+ | 2  3 |
+ --------
+ */
+
+static inline NSArray *quadrilateralPointsFromPointStrings(NSArray *pointStrings) {
+    NSMutableArray *quadPoints = [[NSMutableArray alloc] initWithCapacity:[pointStrings count]];
+    // fix the order, as we have done it wrong for a long time
+    NSUInteger i, iMax = [pointStrings count] / 4;
+    for (i = 0; i < iMax; i++) {
+        NSPoint p[4];
+        NSUInteger j;
+        for (j = 0; j < 4; j++)
+            p[j] = NSPointFromString([pointStrings objectAtIndex:4 * i + j]);
+        // p[0]-p[1] should be in the same direction as p[2]-p[3]
+        if ((p[1].x - p[0].x) * (p[3].x - p[2].x) + (p[1].y - p[0].y) * (p[3].y - p[2].y) < 0.0) {
+            NSPoint tmp = p[2];
+            p[2] = p[3];
+            p[3] = tmp;
+        }
+        for (j = 0; j < 4; j++)
+            [quadPoints addObject:[NSValue valueWithPoint:p[j]]];
+    }
+    return quadPoints;
+}
+
+#if !defined(MAC_OS_X_VERSION_10_15) || MAC_OS_X_VERSION_MIN_REQUIRED < MAC_OS_X_VERSION_10_15
+
+#define KAPPA   0.552284749830793398402251632279597438
+#define KAPPA2  0.265216489839544009215463496859568305
+
+static inline void drawIconComment(CGContextRef context, NSRect bounds) {
+    bounds = NSInsetRect(bounds, 0.5, 0.5);
+    CGFloat x = NSMinX(bounds), y = NSMinY(bounds), w = NSWidth(bounds), h = NSHeight(bounds);
+    CGContextMoveToPoint(context, x + 0.3 * w, y + 0.3 * h - 0.5);
+    CGContextAddLineToPoint(context, x + 0.1 * w, y + 0.3 * h - 0.5);
+    CGContextAddCurveToPoint(context, x + (0.1 - 0.1 * KAPPA) * w, y + 0.3 * h - 0.5, x, y + (0.4 - 0.1 * KAPPA) * h - 0.5, x, y + 0.4 * h - 0.5);
+    CGContextAddLineToPoint(context, x, y + 0.9 * h);
+    CGContextAddCurveToPoint(context, x, y + (0.9 + 0.1 * KAPPA) * h, x + (0.1 - 0.1 * KAPPA) * w, y + h, x + 0.1 * w, y + h);
+    CGContextAddLineToPoint(context, x + 0.9 * w, y + h);
+    CGContextAddCurveToPoint(context, x + (0.9 + 0.1 * KAPPA) * w, y + h, x + w, y + (0.9 + 0.1 * KAPPA) * h, x + w, y + 0.9 * h);
+    CGContextAddLineToPoint(context, x + w, y + 0.4 * h - 0.5);
+    CGContextAddCurveToPoint(context, x + w, y + (0.4 - 0.1 * KAPPA) * h - 0.5, x + (0.9 + 0.1 * KAPPA) * w, y + 0.3 * h - 0.5, x + 0.9 * w, y + 0.3 * h - 0.5);
+    CGContextAddLineToPoint(context, x + 0.5 * w, y + 0.3 * h - 0.5);
+    CGContextAddLineToPoint(context, x + 0.25 * w, y);
+    CGContextClosePath(context);
+    CGContextDrawPath(context, kCGPathFillStroke);
+    x += 0.5; y += 0.5; w -= 1.0; h -= 1.0;
+    CGPoint points3[6] = {{x + 0.1 * w, y + 0.85 * h},
+        {x + 0.9 * w, y + 0.85 * h},
+        {x + 0.1 * w, y + 0.65 * h},
+        {x + 0.9 * w, y + 0.65 * h},
+        {x + 0.1 * w, y + 0.45 * h},
+        {x + 0.7 * w, y + 0.45 * h}};
+    CGContextSetLineWidth(context, 0.1 * h);
+    CGContextStrokeLineSegments(context, points3, 6);
+}
+
+static inline void drawIconKey(CGContextRef context, NSRect bounds) {
+    bounds = NSInsetRect(bounds, 0.5, 0.5);
+    CGFloat x = NSMinX(bounds), y = NSMinY(bounds), w = NSWidth(bounds), h = NSHeight(bounds);
+    CGPoint points[9] = {{x + 0.55 * w, y + 0.65 * h},
+        {x + w, y + 0.15 * h},
+        {x + w, y},
+        {x + 0.7 * w, y},
+        {x + 0.7 * w, y + 0.15 * h},
+        {x + 0.55 * w, y + 0.15 * h},
+        {x + 0.55 * w, y + 0.3 * h},
+        {x + 0.4 * w, y + 0.3 * h},
+        {x + 0.4 * w, y + 0.45 * h}};
+    CGContextAddLines(context, points, 9);
+    CGContextAddLineToPoint(context, x + 0.1 * w, y + 0.45 * h);
+    CGContextAddCurveToPoint(context, x + (0.1 - 0.1 * KAPPA) * w, y + 0.45 * h, x, y + (0.55 - 0.1 * KAPPA) * h, x, y + 0.55 * h);
+    CGContextAddLineToPoint(context, x, y + 0.8 * h);
+    CGContextAddCurveToPoint(context, x, y + (0.8 + 0.2 * KAPPA) * h, x + (0.2 - 0.2 * KAPPA) * w, y + h, x + 0.2 * w, y + h);
+    CGContextAddLineToPoint(context, x + 0.45 * w, y + h);
+    CGContextAddCurveToPoint(context, x + (0.45 + 0.1 * KAPPA) * w, y + h, x + 0.55 * w, y + (0.9 + 0.1 * KAPPA) * h, x + 0.55 * w, y + 0.9 * h);
+    CGContextClosePath(context);
+    CGContextAddEllipseInRect(context, CGRectMake(x + 0.1 * w, y + h - 0.3 * h, 0.2 * w, 0.2 * h));
+    CGContextDrawPath(context, kCGPathEOFillStroke);
+}
+
+static inline void drawIconNote(CGContextRef context, NSRect bounds) {
+    bounds = NSInsetRect(bounds, 0.075 * NSWidth(bounds) + 0.5, 0.5);
+    CGFloat x = NSMinX(bounds), y = NSMinY(bounds), w = NSWidth(bounds), h = NSHeight(bounds);
+    CGPoint points1[5] = {{x, y},
+        {x, y + h},
+        {x + w, y + h},
+        {x + w, y + 0.25 * h},
+        {x + 0.75 * w, y}};
+    CGPoint points2[3] = {{x + 0.75 * w, y},
+        {x + 0.75 * w, y + 0.25 * h},
+        {x + w, y + 0.25 * h}};
+    CGContextAddLines(context, points1, 5);
+    CGContextClosePath(context);
+    CGContextAddLines(context, points2, 3);
+    CGContextDrawPath(context, kCGPathFillStroke);
+    x += 0.5; y += 0.5; w -= 1.0; h -= 1.0;
+    CGPoint points3[6] = {{x + 0.1 * w, y + 0.85 * h},
+        {x + 0.9 * w, y + 0.85 * h},
+        {x + 0.1 * w, y + 0.65 * h},
+        {x + 0.9 * w, y + 0.65 * h},
+        {x + 0.1 * w, y + 0.45 * h},
+        {x + 0.7 * w, y + 0.45 * h}};
+    CGContextSetLineWidth(context, 0.1 * h);
+    CGContextStrokeLineSegments(context, points3, 6);
+}
+
+static inline void drawIconHelp(CGContextRef context, NSRect bounds) {
+    bounds = NSInsetRect(bounds, 0.5, 0.5);
+    CGFloat x = NSMinX(bounds), y = NSMinY(bounds), w = NSWidth(bounds), h = NSHeight(bounds);
+    CGContextMoveToPoint(context, x + 0.275 * w, y + 0.65 * h);
+    CGContextAddCurveToPoint(context, x + 0.275 * w, y + (0.65 + 0.225 * KAPPA) * h, x + (0.5 - 0.225 * KAPPA) * w, y + 0.875 * h, x + 0.5 * w, y + 0.875 * h);
+    CGContextAddCurveToPoint(context, x + (0.5 + 0.225 * KAPPA) * w, y + 0.875 * h, x + 0.725 * w, y + (0.65 + 0.225 * KAPPA) * h, x + 0.725 * w, y + 0.65 * h);
+    CGContextAddCurveToPoint(context, x + 0.725 * w, y + (0.65 - 0.225 * KAPPA2) * h, x + (0.5 + 0.225 * M_SQRT1_2 + 0.225 * M_SQRT1_2 * KAPPA2) * w, y + (0.65 - 0.225 * M_SQRT1_2 + 0.225 * M_SQRT1_2 * KAPPA2) * h, x + (0.5 + 0.225 * M_SQRT1_2) * w, y + (0.65 - 0.225 * M_SQRT1_2) * h);
+    CGContextAddLineToPoint(context, x + (0.675 - 0.125 * M_SQRT1_2) * w, y + (0.825 - 0.575 * M_SQRT1_2) * h);
+    CGContextAddCurveToPoint(context, x + (0.675 - 0.125 * M_SQRT1_2 - 0.125 * M_SQRT1_2 * KAPPA2) * w, y + (0.825 - 0.575 * M_SQRT1_2 - 0.125 * M_SQRT1_2 * KAPPA2) * h, x + 0.55 * w, y + (0.825 - 0.7 * M_SQRT1_2 + 0.125 * KAPPA2) * h, x + 0.55 * w, y + (0.825 - 0.7 * M_SQRT1_2) * h);
+    CGContextAddLineToPoint(context, x + 0.45 * w, y + (0.825 - 0.7 * M_SQRT1_2) * h);
+    CGContextAddCurveToPoint(context, x + 0.45 * w, y + (0.825 - 0.7 * M_SQRT1_2 + 0.225 * KAPPA2) * h, x + (0.675 - 0.225 * M_SQRT1_2 - 0.225 * M_SQRT1_2 * KAPPA2) * w, y + (0.825 - 0.475 * M_SQRT1_2 - 0.225 * M_SQRT1_2 * KAPPA2) * h, x + (0.675 - 0.225 * M_SQRT1_2) * w, y + (0.825 - 0.475 * M_SQRT1_2) * h);
+    CGContextAddLineToPoint(context, x + (0.5 + 0.125 * M_SQRT1_2) * w, y + (0.65 - 0.125 * M_SQRT1_2) * h);
+    CGContextAddCurveToPoint(context,x + (0.5 + 0.125 * M_SQRT1_2 + 0.125 * M_SQRT1_2 * KAPPA2) * w, y + (0.65 - 0.125 * M_SQRT1_2 + 0.125 * M_SQRT1_2 * KAPPA2) * h, x + 0.625 * w, y + (0.65 - 0.125 * KAPPA2) * h, x + 0.625 * w, y + 0.65 * h);
+    CGContextAddCurveToPoint(context, x + 0.625 * w, y + (0.65 + 0.125 * KAPPA) * h, x + (0.5 + 0.125 * KAPPA) * w, y + 0.775 * h, x + 0.5 * w, y + 0.775 * h);
+    CGContextAddCurveToPoint(context, x + (0.5 - 0.125 * KAPPA) * w, y + 0.775 * h, x + 0.375 * w, y + (0.65 + 0.125 * KAPPA) * h, x + 0.375 * w, y + 0.65 * h);
+    CGContextClosePath(context);
+    CGContextAddEllipseInRect(context, CGRectMake(x + 0.425 * w, y + 0.1 * h, 0.15 * w, 0.15 * h));
+    CGContextAddEllipseInRect(context, NSRectToCGRect(bounds));
+    CGContextClosePath(context);
+    CGContextDrawPath(context, kCGPathEOFillStroke);
+}
+
+static inline void drawIconNewParagraph(CGContextRef context, NSRect bounds) {
+    bounds = NSInsetRect(bounds, 0.075 * NSWidth(bounds) + 0.5, 0.5);
+    CGFloat x = NSMinX(bounds), y = NSMinY(bounds), w = NSWidth(bounds), h = NSHeight(bounds);
+    CGPoint points1[3] = {{x + 0.1 * w, y + 0.5 * h},
+        {x + 0.5 * w, y + h},
+        {x + 0.9 * w, y + 0.5 * h}};
+    CGContextAddLines(context, points1, 3);
+    CGContextClosePath(context);
+    CGContextDrawPath(context, kCGPathFillStroke);
+    CGContextSetLineCap(context, kCGLineCapRound);
+    CGPoint points2[4] = {{x + 0.1 * w, y},
+        {x + 0.1 * w, y + 0.4 * h},
+        {x + 0.4 * w, y},
+        {x + 0.4 * w, y + 0.4 * h}};
+    CGContextAddLines(context, points2, 4);
+    CGContextMoveToPoint(context, x + 0.6 * w, y);
+    CGContextAddLineToPoint(context, x + 0.6 * w, y + 0.4 * h);
+    CGContextAddLineToPoint(context, x + 0.8 * w, y + 0.4 * h);
+    CGContextAddCurveToPoint(context, x + (0.8 + 0.1 * KAPPA) * w, y + 0.4 * h, x + 0.9 * w, y + (0.3 + 0.1 * KAPPA) * h, x + 0.9 * w, y + 0.3 * h);
+    CGContextAddCurveToPoint(context, x + 0.9 * w, y + (0.3 - 0.1 * KAPPA) * h, x + (0.8 + 0.1 * KAPPA) * w, y + 0.2 * h, x + 0.8 * w, y + 0.2 * h);
+    CGContextAddLineToPoint(context, x + 0.6 * w, y + 0.2 * h);
+    CGContextStrokePath(context);
+}
+
+static inline void drawIconParagraph(CGContextRef context, NSRect bounds) {
+    bounds = NSInsetRect(bounds, 0.075 * NSWidth(bounds) + 0.5, 0.5);
+    CGFloat x = NSMinX(bounds), y = NSMinY(bounds), w = NSWidth(bounds), h = NSHeight(bounds);
+    CGPoint points[8] = {{x + 0.9 * w, y + h},
+        {x + 0.9 * w, y},
+        {x + 0.76 * w, y},
+        {x + 0.76 * w, y + 0.8 * h},
+        {x + 0.63 * w, y + 0.8 * h},
+        {x + 0.63 * w, y},
+        {x + 0.5 * w, y},
+        {x + 0.5 * w, y + 0.5 * h}};
+    CGContextAddLines(context, points, 8);
+    CGContextAddLineToPoint(context, x + 0.35 * w, y + 0.5 * h);
+    CGContextAddCurveToPoint(context, x + (0.35 - 0.25 * KAPPA) * w, y + 0.5 * h, x + 0.1 * w, y + (0.75 - 0.25 * KAPPA) * h, x + 0.1 * w, y + 0.75 * h);
+    CGContextAddCurveToPoint(context, x + 0.1 * w, y + (0.75 + 0.25 * KAPPA) * h, x + (0.35 - 0.25 * KAPPA) * w, y + h, x + 0.35 * w, y + h);
+    CGContextClosePath(context);
+    CGContextDrawPath(context, kCGPathFillStroke);
+}
+
+static inline void drawIconInsert(CGContextRef context, NSRect bounds) {
+    bounds = NSInsetRect(bounds, 0.5, 0.5);
+    CGFloat x = NSMinX(bounds), y = NSMinY(bounds), w = NSWidth(bounds), h = NSHeight(bounds);
+    CGContextMoveToPoint(context, x, y);
+    CGContextAddLineToPoint(context, x + 0.5 * w, y + h);
+    CGContextAddLineToPoint(context, x + w, y);
+    CGContextClosePath(context);
+    CGContextDrawPath(context, kCGPathFillStroke);
+}
+
+static inline void drawIcon(CGContextRef context, NSRect bounds, PDFTextAnnotationIconType iconType) {
+    CGContextSetLineWidth(context, 1.0);
+    CGContextSetLineCap(context, kCGLineCapButt);
+    CGContextSetLineJoin(context, kCGLineJoinRound);
+    CGContextClipToRect(context, NSRectToCGRect(bounds));
+    switch (iconType) {
+        case kPDFTextAnnotationIconComment:      drawIconComment(context, bounds);      break;
+        case kPDFTextAnnotationIconKey:          drawIconKey(context, bounds);          break;
+        case kPDFTextAnnotationIconNote:         drawIconNote(context, bounds);         break;
+        case kPDFTextAnnotationIconHelp:         drawIconHelp(context, bounds);         break;
+        case kPDFTextAnnotationIconNewParagraph: drawIconNewParagraph(context, bounds); break;
+        case kPDFTextAnnotationIconParagraph:    drawIconParagraph(context, bounds);    break;
+        case kPDFTextAnnotationIconInsert:       drawIconInsert(context, bounds);       break;
+        default:                                 drawIconNote(context, bounds);         break;
+    }
+}
+
+#endif
 
 #endif

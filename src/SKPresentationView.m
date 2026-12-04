@@ -221,6 +221,8 @@ static inline BOOL equalStrings(NSString *s1, NSString *s2) {
             [pageLayer setContents:nil];
             // nothing needs the notification when set to nil
         }
+        if ([self isAccessibilityElement])
+            NSAccessibilityPostNotification(self, NSAccessibilityValueChangedNotification);
     }
 }
 
@@ -949,13 +951,13 @@ static NSArray *scaledDashPattern(NSArray *dashPattern, CGFloat scale) {
     [transform translateXBy:-NSMidX(bounds) yBy:-NSMidY(bounds)];
     
     NSPoint point = [transform transformPoint:[self convertPoint:[theEvent locationInWindow] fromView:nil]];
+    NSPoint prevPoint = point;
     NSWindow *window = [self window];
     BOOL wasMouseCoalescingEnabled = [NSEvent isMouseCoalescingEnabled];
-    BOOL isOption = ([theEvent modifierFlags] & NSEventModifierFlagOption) != 0;
-    BOOL wasOption = NO;
-    BOOL wantsBreak = isOption;
+    BOOL addLine = ([theEvent modifierFlags] & NSEventModifierFlagOption) != 0;
+    BOOL addedLine = NO;
+    BOOL wantsBreak = addLine;
     NSBezierPath *bezierPath = nil;
-    CGMutablePathRef cgPath = NULL;
     NSUserDefaults *sud = [NSUserDefaults standardUserDefaults];
     CAShapeLayer *layer = nil;
     NSRect boxBounds = pvFlags.autoScales ? pageBounds : NSIntersectionRect(pageBounds, SKTransformRect(transform, bounds));
@@ -997,40 +999,46 @@ static NSArray *scaledDashPattern(NSArray *dashPattern, CGFloat scale) {
             
         } else if ([theEvent type] == NSEventTypeLeftMouseDragged) {
             
-            if (bezierPath == nil) {
-                bezierPath = [NSBezierPath bezierPath];
-                [bezierPath moveToPoint:point];
-            } else if (wantsBreak && NO == NSEqualPoints(point, [bezierPath associatedPointForElementAtIndex:[bezierPath elementCount] - 2])) {
-                [PDFAnnotation addPoint:point toSkimNotesPath:bezierPath];
-            }
-            
+            NSPoint oldPrevPoint = prevPoint;
+            prevPoint = point;
             point = [transform transformPoint:[self convertPoint:[theEvent locationInWindow] fromView:nil]];
             
-            if (isOption && wantsBreak == NO) {
+            if (NSEqualPoints(point, prevPoint)) {
+                prevPoint = oldPrevPoint;
+                continue;
+            } else if (addLine && wantsBreak == NO) {
                 NSInteger eltCount = [bezierPath elementCount];
                 NSPoint points[3] = {point, point, point};
-                if (NSCurveToBezierPathElement == [bezierPath elementAtIndex:eltCount - 1]) {
-                    points[0] = [bezierPath associatedPointForElementAtIndex:eltCount - 2];
-                    points[0].x += ( point.x - points[0].x ) / 3.0;
-                    points[0].y += ( point.y - points[0].y ) / 3.0;
-                }
+                prevPoint = oldPrevPoint;
+                if (NSCurveToBezierPathElement == [bezierPath elementAtIndex:eltCount - 1])
+                    points[0] = prevPoint;
                 [bezierPath setAssociatedPoints:points atIndex:eltCount - 1];
+            } else if (bezierPath == nil) {
+                bezierPath = [NSBezierPath bezierPath];
+                [bezierPath moveToPoint:prevPoint];
+                [bezierPath lineToPoint:point];
             } else {
-                [PDFAnnotation addPoint:point toSkimNotesPath:bezierPath];
+                if (wantsBreak && NO == NSEqualPoints(prevPoint, oldPrevPoint))
+                    [bezierPath lineToPoint:prevPoint];
+                if (addLine)
+                    [bezierPath lineToPoint:point];
+                else
+                    [PDFAnnotation addPoint:point toSkimNotesPath:bezierPath];
+
             }
             
-            wasOption = isOption;
+            addedLine = addLine;
             wantsBreak = NO;
             
-            cgPath = CGPathCreateMutable();
+            CGMutablePathRef cgPath = CGPathCreateMutable();
             [bezierPath addToCGPath:cgPath transform:&t];
             [layer setPath:cgPath];
             CGPathRelease(cgPath);
             
-        } else if ((([theEvent modifierFlags] & NSEventModifierFlagOption) != 0) != isOption) {
+        } else if ((([theEvent modifierFlags] & NSEventModifierFlagOption) != 0) != addLine) {
             
-            isOption = isOption == NO;
-            wantsBreak = isOption || wasOption;
+            addLine = addLine == NO;
+            wantsBreak = addLine || addedLine;
             
         }
     }
@@ -1241,6 +1249,64 @@ static NSArray *scaledDashPattern(NSArray *dashPattern, CGFloat scale) {
     
     if ([[self window] isKeyWindow])
         [self handleWindowDidBecomeKeyNotification:nil];
+}
+
+- (BOOL)isAccessibilityElement {
+    return YES;
+}
+
+- (NSString *)accessibilityRole {
+    return NSAccessibilityStaticTextRole;
+}
+
+- (NSString *)accessibilityRoleDescription {
+    return NSAccessibilityRoleDescription(NSAccessibilityStaticTextRole, nil);
+}
+
+- (NSRect)accessibilityFrame {
+    return [[self window] convertRectToScreen:[self convertRect:[self bounds] toView:nil]];
+}
+
+- (id)accessibilityParent {
+    return NSAccessibilityUnignoredAncestor([self superview]);
+}
+
+- (id)accessibilityValue {
+    return [page string];
+}
+
+- (BOOL)accessibilityPerformIncrement {
+    if ([self canGoToNextPage] == NO)
+        return NO;
+    [self goToNextPage:nil];
+    return YES;
+}
+
+- (BOOL)accessibilityAlternateUIVisible {
+    return [navWindow isVisible] || [cursorWindow isVisible];
+}
+
+- (BOOL)accessibilityPerformDecrement {
+    if ([self canGoToPreviousPage] == NO)
+        return NO;
+    [self goToPreviousPage:nil];
+    return YES;
+}
+
+- (BOOL)accessibilityPerformShowDefaultUI {
+    if ([navWindow isVisible]) {
+        [navWindow fadeOut];
+        return YES;
+    } else if ([cursorWindow isVisible]) {
+        [cursorWindow fadeOut];
+        return YES;
+    }
+    return NO;
+}
+
+- (BOOL)accessibilityPerformShowAlternateUI {
+    [self showCursorStyleWindow:nil];
+    return YES;
 }
 
 @end

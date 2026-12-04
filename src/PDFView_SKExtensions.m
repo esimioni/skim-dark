@@ -84,10 +84,15 @@ static inline CGFloat physicalScaleFactorForView(NSView *view) {
 
 - (void)doPdfsyncWithEvent:(NSEvent *)theEvent {
     // eat up mouseDragged/mouseUp events, so we won't get their event handlers
+    BOOL didDrag = NO;
     while (YES) {
         if ([[[self window] nextEventMatchingMask: NSEventMaskLeftMouseUp | NSEventMaskLeftMouseDragged] type] == NSEventTypeLeftMouseUp)
             break;
+        didDrag = YES;
     }
+    
+    if (didDrag == NO && [theEvent isSyntheticClick])
+        return;
     
     SKMainDocument *document = (SKMainDocument *)[[[self window] windowController] document];
     
@@ -301,11 +306,8 @@ static inline CGFloat physicalScaleFactorForView(NSView *view) {
 
 static NSColor *defaultBackgroundColor(NSString *backgroundColorKey, NSString *darkBackgroundColorKey) {
     NSColor *color = nil;
-    if (SKHasDarkAppearance()) {
+    if (SKHasDarkAppearance())
         color = [[NSUserDefaults standardUserDefaults] colorForKey:darkBackgroundColorKey];
-        if (color && [color type] == NSColorTypeComponentBased && [[NSUserDefaults standardUserDefaults] boolForKey:SKInvertColorsInDarkModeKey])
-            color = SKPreInvertedColor(color);
-    }
     if (color == nil)
         color = [[NSUserDefaults standardUserDefaults] colorForKey:backgroundColorKey];
     return color;

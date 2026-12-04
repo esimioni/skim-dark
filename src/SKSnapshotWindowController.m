@@ -112,6 +112,12 @@ static char SKSnaphotWindowDefaultsObservationContext;
     [sud addObserver:self forKeyPath:SKInterpolationQualityKey options:0 context:&SKSnaphotWindowDefaultsObservationContext];
     // the window is initialially exposed. The windowDidExpose notification is useless, it has nothing to do with showing the window
     [self setHasWindow:YES];
+    [pdfView setScaleFactor:1.0];
+    [pdfView setAutoScales:NO];
+    [pdfView setDisplaysPageBreaks:NO];
+    [pdfView setDisplayBox:kPDFDisplayBoxCropBox];
+    [pdfView setInterpolationQuality:[[NSUserDefaults standardUserDefaults] integerForKey:SKInterpolationQualityKey]];
+    [pdfView setBackgroundColor:[NSColor whiteColor]];
 }
 
 // these should never be reached, but just to be sure
@@ -283,18 +289,16 @@ static char SKSnaphotWindowDefaultsObservationContext;
     }
 }
 
-- (void)setPdfDocument:(PDFDocument *)pdfDocument goToPageNumber:(NSInteger)pageNum rect:(NSRect)rect scaleFactor:(CGFloat)factor autoFits:(BOOL)autoFits screen:(NSScreen *)screen openType:(SKSnapshotOpenType)openType {
+- (void)loadPdfDocument:(PDFDocument *)pdfDocument {
+    [self window];
+    [pdfView setDocument:pdfDocument];
+}
+
+- (void)goToPage:(PDFPage *)page rect:(NSRect)rect scaleFactor:(CGFloat)factor autoFits:(BOOL)autoFits screen:(NSScreen *)screen openType:(SKSnapshotOpenType)openType {
     NSWindow *window = [self window];
     
     [pdfView setScaleFactor:factor];
-    [pdfView setAutoScales:NO];
-    [pdfView setDisplaysPageBreaks:NO];
-    [pdfView setDisplayBox:kPDFDisplayBoxCropBox];
-    [pdfView setInterpolationQuality:[[NSUserDefaults standardUserDefaults] integerForKey:SKInterpolationQualityKey]];
-    [pdfView setBackgroundColor:[NSColor whiteColor]];
-    [pdfView setDocument:pdfDocument];
     
-    PDFPage *page = [pdfDocument pageAtIndex:pageNum];
     NSRect frame = [pdfView convertRect:rect fromPage:page];
     CGFloat scrollerWidth = [NSScroller effectiveScrollerWidth];
     if (scrollerWidth > 0.0) {
@@ -311,14 +315,15 @@ static char SKSnaphotWindowDefaultsObservationContext;
     } else if (openType == SKSnapshotOpenFromSetup) {
         frame.origin = SKTopLeftPoint([window frame]);
         frame.origin.y -= NSHeight(frame);
-        [self setWindowFrameAutosaveName:SKSnapshotWindowFrameAutosaveName];
+        [self setShouldCascadeWindows:NO];
+        [window setFrameAutosaveName:SKSnapshotWindowFrameAutosaveName];
     } else if (openType == SKSnapshotOpenPreview) {
         [pdfView setDisplayMode:kPDFDisplaySinglePage];
-        frame = SKRectFromCenterAndSize(SKCenterPoint([screen frame]), frame.size);
+        frame = SKConstrainRect(SKRectFromCenterAndSize(SKCenterPoint([screen frame]), frame.size), [screen visibleFrame]);
         [(SKSnapshotWindow *)[self window] setWindowControllerMiniaturizesWindow:NO];
     }
     
-    [[self window] setFrame:NSIntegralRect(frame) display:NO animate:NO];
+    [window setFrame:NSIntegralRect(frame) display:NO animate:NO];
     [pdfView goAndScrollToPage:page];
     
     if (autoFits) {
@@ -338,34 +343,31 @@ static char SKSnaphotWindowDefaultsObservationContext;
     }
 }
 
-- (void)setPdfDocument:(PDFDocument *)pdfDocument goToPageNumber:(NSInteger)pageNum rect:(NSRect)rect scaleFactor:(CGFloat)factor autoFits:(BOOL)autoFits {
-    [self setPdfDocument:pdfDocument
-          goToPageNumber:pageNum
-                    rect:rect
-             scaleFactor:factor
-                autoFits:autoFits
-                  screen:nil
-                openType:SKSnapshotOpenNormal];
+- (void)displayPage:(PDFPage *)page rect:(NSRect)rect scaleFactor:(CGFloat)factor autoFits:(BOOL)autoFits {
+    [self goToPage:page
+              rect:rect
+       scaleFactor:factor
+          autoFits:autoFits
+            screen:nil
+          openType:SKSnapshotOpenNormal];
 }
 
-- (void)setPdfDocument:(PDFDocument *)pdfDocument previewPageNumber:(NSInteger)pageNum displayOnScreen:(NSScreen *)screen {
-    [self setPdfDocument:pdfDocument
-          goToPageNumber:pageNum
-                    rect:[[pdfDocument pageAtIndex:pageNum] boundsForBox:kPDFDisplayBoxCropBox]
-             scaleFactor:1.0
-                autoFits:YES
-                  screen:screen
-                openType:SKSnapshotOpenPreview];
+- (void)displayPage:(PDFPage *)page previewOnScreen:(NSScreen *)screen {
+    [self goToPage:page
+              rect:[page boundsForBox:kPDFDisplayBoxCropBox]
+       scaleFactor:1.0
+          autoFits:YES
+            screen:screen
+          openType:SKSnapshotOpenPreview];
 }
 
-- (void)setPdfDocument:(PDFDocument *)pdfDocument setup:(NSDictionary *)setup {
-    [self setPdfDocument:pdfDocument
-          goToPageNumber:[[setup objectForKey:PAGE_KEY] unsignedIntegerValue]
-                    rect:NSRectFromString([setup objectForKey:RECT_KEY])
-             scaleFactor:[[setup objectForKey:SCALEFACTOR_KEY] doubleValue]
-                autoFits:[[setup objectForKey:AUTOFITS_KEY] boolValue]
-                  screen:nil
-                openType:SKSnapshotOpenFromSetup];
+- (void)displaySetup:(NSDictionary *)setup {
+    [self goToPage:[[pdfView document] pageAtIndex:[[setup objectForKey:PAGE_KEY] unsignedIntegerValue]]
+              rect:NSRectFromString([setup objectForKey:RECT_KEY])
+       scaleFactor:[[setup objectForKey:SCALEFACTOR_KEY] doubleValue]
+          autoFits:[[setup objectForKey:AUTOFITS_KEY] boolValue]
+            screen:nil
+          openType:SKSnapshotOpenFromSetup];
     
     [self setHasWindow:[[setup objectForKey:HASWINDOW_KEY] boolValue]];
     if ([setup objectForKey:WINDOWFRAME_KEY])

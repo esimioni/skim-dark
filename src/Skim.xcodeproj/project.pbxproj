@@ -65,6 +65,7 @@
 		CE12A73E134F215F003AED67 /* SKSelectCommand.m in Sources */ = {isa = PBXBuildFile; fileRef = CE12A73D134F215F003AED67 /* SKSelectCommand.m */; };
 		CE139A171450207500E9C069 /* NSGraphics_SKExtensions.m in Sources */ = {isa = PBXBuildFile; fileRef = CE139A161450207500E9C069 /* NSGraphics_SKExtensions.m */; };
 		CE13EC13255F41CA000F47CF /* ViewSettings.strings in Resources */ = {isa = PBXBuildFile; fileRef = CE13EC01255F41CA000F47CF /* ViewSettings.strings */; };
+		CE15D7E63087D6980049CDF6 /* SKTimerView.m in Sources */ = {isa = PBXBuildFile; fileRef = CE15D7E53087D6980049CDF6 /* SKTimerView.m */; };
 		CE171E3512C3AC1600291179 /* SKFileUpdateChecker.m in Sources */ = {isa = PBXBuildFile; fileRef = CE171E3412C3AC1600291179 /* SKFileUpdateChecker.m */; };
 		CE19446410627483007E8770 /* ConversionProgressWindow.xib in Resources */ = {isa = PBXBuildFile; fileRef = CE19445D10627483007E8770 /* ConversionProgressWindow.xib */; };
 		CE19446510627483007E8770 /* MainWindow.xib in Resources */ = {isa = PBXBuildFile; fileRef = CE19445E10627483007E8770 /* MainWindow.xib */; };
@@ -126,7 +127,6 @@
 		CE454B3E226DEB3C0034FD6B /* SKNoteTableRowView.m in Sources */ = {isa = PBXBuildFile; fileRef = CE454B3D226DEB3C0034FD6B /* SKNoteTableRowView.m */; };
 		CE454B51226E33150034FD6B /* SKHighlightingTableRowView.m in Sources */ = {isa = PBXBuildFile; fileRef = CE454B50226E33150034FD6B /* SKHighlightingTableRowView.m */; };
 		CE455394111DA4290060CAC9 /* SKImageToolTipContext.m in Sources */ = {isa = PBXBuildFile; fileRef = CE455393111DA4290060CAC9 /* SKImageToolTipContext.m */; };
-		CE4642E50DF5CBD900CFD8D2 /* PDFAnnotationText_SKExtensions.m in Sources */ = {isa = PBXBuildFile; fileRef = CE4642E40DF5CBD900CFD8D2 /* PDFAnnotationText_SKExtensions.m */; };
 		CE4643CF0DF6B5A400CFD8D2 /* SKJoinCommand.m in Sources */ = {isa = PBXBuildFile; fileRef = CE4643CE0DF6B5A400CFD8D2 /* SKJoinCommand.m */; };
 		CE4645910DF8140200CFD8D2 /* SKNumberArrayFormatter.m in Sources */ = {isa = PBXBuildFile; fileRef = CE4645900DF8140200CFD8D2 /* SKNumberArrayFormatter.m */; };
 		CE48BAD80C089EA300A166C6 /* SKTemplateParser.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48BAD60C089EA300A166C6 /* SKTemplateParser.m */; };
@@ -238,7 +238,6 @@
 		CEC1B0602BBF03AB006786B0 /* SKPDFSyncParser.m in Sources */ = {isa = PBXBuildFile; fileRef = CEC1B05F2BBF03AB006786B0 /* SKPDFSyncParser.m */; };
 		CEC29533275A66A2000F2D4C /* SKNotePrefs.m in Sources */ = {isa = PBXBuildFile; fileRef = CEC29532275A66A2000F2D4C /* SKNotePrefs.m */; };
 		CEC29536275A7D58000F2D4C /* SKPreferencesCommand.m in Sources */ = {isa = PBXBuildFile; fileRef = CEC29535275A7D58000F2D4C /* SKPreferencesCommand.m */; };
-		CEC3AD240E23EC0300F40B0B /* PDFAnnotationLink_SKExtensions.m in Sources */ = {isa = PBXBuildFile; fileRef = CEC3AD230E23EC0300F40B0B /* PDFAnnotationLink_SKExtensions.m */; };
 		CECB03D30DC7503A0000B16B /* SKGroupedSearchResult.m in Sources */ = {isa = PBXBuildFile; fileRef = CECB03D20DC7503A0000B16B /* SKGroupedSearchResult.m */; };
 		CECDC4FF0C5966A80026AAEC /* NSImage_SKExtensions.m in Sources */ = {isa = PBXBuildFile; fileRef = CECDC4FD0C5966A80026AAEC /* NSImage_SKExtensions.m */; };
 		CECE6C3F2188AE9A00F6179D /* SKSelectionCommand.m in Sources */ = {isa = PBXBuildFile; fileRef = CECE6C3E2188AE9A00F6179D /* SKSelectionCommand.m */; };
@@ -283,27 +282,17 @@
 		CEE229390BFB7CE9002B746B /* ReleaseNotes.rtf in Resources */ = {isa = PBXBuildFile; fileRef = CE54AA8E0BBC037400008750 /* ReleaseNotes.rtf */; };
 		CEE22EA30BFB8672002B746B /* displayline in Copy Files: Shared Support */ = {isa = PBXBuildFile; fileRef = CE1E2F120BDB86A10011D9DD /* displayline */; };
 		CEE54D880DA2E37B0037169F /* PDFAnnotation_SKExtensions.m in Sources */ = {isa = PBXBuildFile; fileRef = CEE54D870DA2E37B0037169F /* PDFAnnotation_SKExtensions.m */; };
-		CEE54D930DA2E5E10037169F /* PDFAnnotationCircle_SKExtensions.m in Sources */ = {isa = PBXBuildFile; fileRef = CEE54D920DA2E5E10037169F /* PDFAnnotationCircle_SKExtensions.m */; };
-		CEE54D980DA2E6FC0037169F /* PDFAnnotationSquare_SKExtensions.m in Sources */ = {isa = PBXBuildFile; fileRef = CEE54D970DA2E6FC0037169F /* PDFAnnotationSquare_SKExtensions.m */; };
-		CEE54D9C0DA2E7B30037169F /* PDFAnnotationLine_SKExtensions.m in Sources */ = {isa = PBXBuildFile; fileRef = CEE54D9B0DA2E7B30037169F /* PDFAnnotationLine_SKExtensions.m */; };
-		CEE54DAE0DA2E8CD0037169F /* PDFAnnotationFreeText_SKExtensions.m in Sources */ = {isa = PBXBuildFile; fileRef = CEE54DAD0DA2E8CD0037169F /* PDFAnnotationFreeText_SKExtensions.m */; };
-		CEE54DB40DA2E99D0037169F /* PDFAnnotationMarkup_SKExtensions.m in Sources */ = {isa = PBXBuildFile; fileRef = CEE54DB30DA2E99D0037169F /* PDFAnnotationMarkup_SKExtensions.m */; };
 		CEE54F6C0DA3FB060037169F /* SKMainToolbarController.m in Sources */ = {isa = PBXBuildFile; fileRef = CEE54F6B0DA3FB060037169F /* SKMainToolbarController.m */; };
 		CEE54F700DA3FBE00037169F /* NSSegmentedControl_SKExtensions.m in Sources */ = {isa = PBXBuildFile; fileRef = CEE54F6F0DA3FBE00037169F /* NSSegmentedControl_SKExtensions.m */; };
 		CEE54F900DA3FE9A0037169F /* NSValueTransformer_SKExtensions.m in Sources */ = {isa = PBXBuildFile; fileRef = CEE54F8F0DA3FE9A0037169F /* NSValueTransformer_SKExtensions.m */; };
-		CEE7E76524426BFF0034690E /* PDFAnnotationTextWidget_SKExtensions.m in Sources */ = {isa = PBXBuildFile; fileRef = CEE7E76424426BFF0034690E /* PDFAnnotationTextWidget_SKExtensions.m */; };
-		CEE7E77824426C180034690E /* PDFAnnotationButtonWidget_SKExtensions.m in Sources */ = {isa = PBXBuildFile; fileRef = CEE7E77724426C180034690E /* PDFAnnotationButtonWidget_SKExtensions.m */; };
-		CEE7E77B24426C380034690E /* PDFAnnotationChoiceWidget_SKExtensions.m in Sources */ = {isa = PBXBuildFile; fileRef = CEE7E77A24426C380034690E /* PDFAnnotationChoiceWidget_SKExtensions.m */; };
 		CEE8DFC80E5C806400EFA97F /* SkimNotes.framework in Copy Files: Frameworks */ = {isa = PBXBuildFile; fileRef = CE7DC7320E09286500D6D76D /* SkimNotes.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		CEE8DFC90E5C806400EFA97F /* Sparkle.framework in Copy Files: Frameworks */ = {isa = PBXBuildFile; fileRef = CE2BD8200BD4127A00A5F4DB /* Sparkle.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		CEE8DFCE0E5C809C00EFA97F /* SkimNotes.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE7DC7320E09286500D6D76D /* SkimNotes.framework */; };
 		CEE8DFCF0E5C809C00EFA97F /* Sparkle.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE2BD8200BD4127A00A5F4DB /* Sparkle.framework */; };
 		CEE9BC0814CDD98100262718 /* SKBookmarkSheetController.m in Sources */ = {isa = PBXBuildFile; fileRef = CEE9BC0714CDD98100262718 /* SKBookmarkSheetController.m */; };
-		CEEA05D32CCD49F400D7417A /* PDFAnnotationStamp_SKExtensions.m in Sources */ = {isa = PBXBuildFile; fileRef = CEEA05D22CCD49F400D7417A /* PDFAnnotationStamp_SKExtensions.m */; };
 		CEEC0A0A0DCB2594003DD9B6 /* SKMainWindowController_UI.m in Sources */ = {isa = PBXBuildFile; fileRef = CEEC0A090DCB2594003DD9B6 /* SKMainWindowController_UI.m */; };
 		CEECD61C12E9E30B00B9E35E /* NSError_SKExtensions.m in Sources */ = {isa = PBXBuildFile; fileRef = CEECD61B12E9E30B00B9E35E /* NSError_SKExtensions.m */; };
 		CEED148C2709EE4D00A8C4AA /* SKBasePDFView.m in Sources */ = {isa = PBXBuildFile; fileRef = CEED148B2709EE4D00A8C4AA /* SKBasePDFView.m */; };
-		CEEE7C520E7D3F2000B7B208 /* PDFAnnotationInk_SKExtensions.m in Sources */ = {isa = PBXBuildFile; fileRef = CEEE7C510E7D3F2000B7B208 /* PDFAnnotationInk_SKExtensions.m */; };
 		CEF02AEA2C087F3A001C150A /* SKThumbnailStamp.m in Sources */ = {isa = PBXBuildFile; fileRef = CEF02AE92C087F3A001C150A /* SKThumbnailStamp.m */; };
 		CEF60D6A114C0DA60074ACC4 /* TransitionSheet.strings in Resources */ = {isa = PBXBuildFile; fileRef = CEF60D40114C0DA60074ACC4 /* TransitionSheet.strings */; };
 		CEF60D6C114C0DA60074ACC4 /* ScaleSheet.strings in Resources */ = {isa = PBXBuildFile; fileRef = CEF60D44114C0DA60074ACC4 /* ScaleSheet.strings */; };
@@ -832,6 +821,8 @@
 		CE157F0A12D4EBE600515B85 /* ja */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
 		CE157F0B12D4EBE600515B85 /* ja */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/ServicesMenu.strings; sourceTree = "<group>"; };
 		CE157F0C12D4EBE600515B85 /* ja */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/ZoomValues.strings; sourceTree = "<group>"; };
+		CE15D7E43087D6980049CDF6 /* SKTimerView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SKTimerView.h; sourceTree = "<group>"; };
+		CE15D7E53087D6980049CDF6 /* SKTimerView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SKTimerView.m; sourceTree = "<group>"; };
 		CE1632AA1582AC0600CFF419 /* zh_CN */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = zh_CN; path = zh_CN.lproj/BookmarkSheet.strings; sourceTree = "<group>"; };
 		CE1632AB1582AC0D00CFF419 /* zh_CN */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = zh_CN; path = zh_CN.lproj/BookmarksWindow.strings; sourceTree = "<group>"; };
 		CE1632AC1582AC1300CFF419 /* zh_CN */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = zh_CN; path = zh_CN.lproj/DisplayPreferences.strings; sourceTree = "<group>"; };
@@ -981,8 +972,6 @@
 		CE454B50226E33150034FD6B /* SKHighlightingTableRowView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SKHighlightingTableRowView.m; sourceTree = "<group>"; };
 		CE455392111DA4290060CAC9 /* SKImageToolTipContext.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SKImageToolTipContext.h; sourceTree = "<group>"; };
 		CE455393111DA4290060CAC9 /* SKImageToolTipContext.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SKImageToolTipContext.m; sourceTree = "<group>"; };
-		CE4642E30DF5CBD900CFD8D2 /* PDFAnnotationText_SKExtensions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PDFAnnotationText_SKExtensions.h; sourceTree = "<group>"; };
-		CE4642E40DF5CBD900CFD8D2 /* PDFAnnotationText_SKExtensions.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = PDFAnnotationText_SKExtensions.m; sourceTree = "<group>"; };
 		CE4643CD0DF6B5A400CFD8D2 /* SKJoinCommand.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SKJoinCommand.h; sourceTree = "<group>"; };
 		CE4643CE0DF6B5A400CFD8D2 /* SKJoinCommand.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SKJoinCommand.m; sourceTree = "<group>"; };
 		CE46458F0DF8140200CFD8D2 /* SKNumberArrayFormatter.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SKNumberArrayFormatter.h; sourceTree = "<group>"; };
@@ -1004,6 +993,37 @@
 		CE4A8BA10BB15980004AD07D /* NSWindowController_SKExtensions.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = NSWindowController_SKExtensions.m; sourceTree = "<group>"; };
 		CE4BC12D0C357A0300C2AF03 /* SKLineWell.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SKLineWell.h; sourceTree = "<group>"; };
 		CE4BC12E0C357A0300C2AF03 /* SKLineWell.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SKLineWell.m; sourceTree = "<group>"; };
+		CE4D389430507207000083E6 /* tr */ = {isa = PBXFileReference; lastKnownFileType = text.rtf; name = tr; path = tr.lproj/Credits.rtf; sourceTree = "<group>"; };
+		CE4D389530507207000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		CE4D389630507207000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/Localizable.strings; sourceTree = "<group>"; };
+		CE4D389730507207000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/ServicesMenu.strings; sourceTree = "<group>"; };
+		CE4D389830507207000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/ZoomValues.strings; sourceTree = "<group>"; };
+		CE4D38B230507398000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/BookmarkSheet.strings; sourceTree = "<group>"; };
+		CE4D38B3305073B3000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/BookmarksWindow.strings; sourceTree = "<group>"; };
+		CE4D38B4305073C1000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/DisplayPreferences.strings; sourceTree = "<group>"; };
+		CE4D38B5305073D5000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/DownloadsWindow.strings; sourceTree = "<group>"; };
+		CE4D38B6305073E2000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/DownloadPreferenceSheet.strings; sourceTree = "<group>"; };
+		CE4D38B7305073F0000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/ExportAccessoryView.strings; sourceTree = "<group>"; };
+		CE4D38B830507400000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/FindBar.strings; sourceTree = "<group>"; };
+		CE4D38B93050740D000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/GeneralPreferences.strings; sourceTree = "<group>"; };
+		CE4D38BA3050741D000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/InfoWindow.strings; sourceTree = "<group>"; };
+		CE4D38BB3050742C000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/LineInspector.strings; sourceTree = "<group>"; };
+		CE4D38BC30507438000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/MainMenu.strings; sourceTree = "<group>"; };
+		CE4D38BD30507449000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/NotesPanel.strings; sourceTree = "<group>"; };
+		CE4D38BE30507455000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/NotesPreferences.strings; sourceTree = "<group>"; };
+		CE4D38BF30507461000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/NoteTypeSheet.strings; sourceTree = "<group>"; };
+		CE4D38C03050746E000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/NoteWindow.strings; sourceTree = "<group>"; };
+		CE4D38C13050747A000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/PageSheet.strings; sourceTree = "<group>"; };
+		CE4D38C230507489000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/PasswordSheet.strings; sourceTree = "<group>"; };
+		CE4D38C330507494000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/PreferenceWindow.strings; sourceTree = "<group>"; };
+		CE4D38C4305074A1000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/PrintAccessoryView.strings; sourceTree = "<group>"; };
+		CE4D38C5305074AE000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/ReleaseNotes.strings; sourceTree = "<group>"; };
+		CE4D38C6305074C0000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/ScaleSheet.strings; sourceTree = "<group>"; };
+		CE4D38C7305074EF000083E6 /* ru */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/ScaleSheet.strings; sourceTree = "<group>"; };
+		CE4D38C83050750C000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/SpeedSheet.strings; sourceTree = "<group>"; };
+		CE4D38C93050751B000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/SyncPreferences.strings; sourceTree = "<group>"; };
+		CE4D38CA3050752A000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/TransitionSheet.strings; sourceTree = "<group>"; };
+		CE4D38CB3050753A000083E6 /* tr */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/ViewSettings.strings; sourceTree = "<group>"; };
 		CE4D88D70C3AE52F002C20CB /* DVIDocument.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = DVIDocument.icns; sourceTree = "<group>"; };
 		CE4D97FA0C3C2BFF002C20CB /* SKColorSwatch.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SKColorSwatch.h; sourceTree = "<group>"; };
 		CE4D97FB0C3C2BFF002C20CB /* SKColorSwatch.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SKColorSwatch.m; sourceTree = "<group>"; };
@@ -1199,8 +1219,6 @@
 		CEC29532275A66A2000F2D4C /* SKNotePrefs.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SKNotePrefs.m; sourceTree = "<group>"; };
 		CEC29534275A7D58000F2D4C /* SKPreferencesCommand.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SKPreferencesCommand.h; sourceTree = "<group>"; };
 		CEC29535275A7D58000F2D4C /* SKPreferencesCommand.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SKPreferencesCommand.m; sourceTree = "<group>"; };
-		CEC3AD220E23EC0300F40B0B /* PDFAnnotationLink_SKExtensions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PDFAnnotationLink_SKExtensions.h; sourceTree = "<group>"; };
-		CEC3AD230E23EC0300F40B0B /* PDFAnnotationLink_SKExtensions.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = PDFAnnotationLink_SKExtensions.m; sourceTree = "<group>"; };
 		CEC4C33F0CA90CA200299397 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.rtf; name = es; path = es.lproj/Credits.rtf; sourceTree = "<group>"; };
 		CEC4C3420CA90CA200299397 /* es */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		CEC4C3450CA90CA200299397 /* es */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -1276,16 +1294,6 @@
 		CEE176E30DBD5B0C00E6C317 /* PDFDocumentView_SKExtensions.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = PDFDocumentView_SKExtensions.m; sourceTree = "<group>"; };
 		CEE54D860DA2E37B0037169F /* PDFAnnotation_SKExtensions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PDFAnnotation_SKExtensions.h; sourceTree = "<group>"; };
 		CEE54D870DA2E37B0037169F /* PDFAnnotation_SKExtensions.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = PDFAnnotation_SKExtensions.m; sourceTree = "<group>"; };
-		CEE54D910DA2E5E10037169F /* PDFAnnotationCircle_SKExtensions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PDFAnnotationCircle_SKExtensions.h; sourceTree = "<group>"; };
-		CEE54D920DA2E5E10037169F /* PDFAnnotationCircle_SKExtensions.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = PDFAnnotationCircle_SKExtensions.m; sourceTree = "<group>"; };
-		CEE54D960DA2E6FC0037169F /* PDFAnnotationSquare_SKExtensions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PDFAnnotationSquare_SKExtensions.h; sourceTree = "<group>"; };
-		CEE54D970DA2E6FC0037169F /* PDFAnnotationSquare_SKExtensions.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = PDFAnnotationSquare_SKExtensions.m; sourceTree = "<group>"; };
-		CEE54D9A0DA2E7B30037169F /* PDFAnnotationLine_SKExtensions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PDFAnnotationLine_SKExtensions.h; sourceTree = "<group>"; };
-		CEE54D9B0DA2E7B30037169F /* PDFAnnotationLine_SKExtensions.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = PDFAnnotationLine_SKExtensions.m; sourceTree = "<group>"; };
-		CEE54DAC0DA2E8CD0037169F /* PDFAnnotationFreeText_SKExtensions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PDFAnnotationFreeText_SKExtensions.h; sourceTree = "<group>"; };
-		CEE54DAD0DA2E8CD0037169F /* PDFAnnotationFreeText_SKExtensions.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = PDFAnnotationFreeText_SKExtensions.m; sourceTree = "<group>"; };
-		CEE54DB20DA2E99D0037169F /* PDFAnnotationMarkup_SKExtensions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PDFAnnotationMarkup_SKExtensions.h; sourceTree = "<group>"; };
-		CEE54DB30DA2E99D0037169F /* PDFAnnotationMarkup_SKExtensions.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = PDFAnnotationMarkup_SKExtensions.m; sourceTree = "<group>"; };
 		CEE54F6A0DA3FB060037169F /* SKMainToolbarController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SKMainToolbarController.h; sourceTree = "<group>"; };
 		CEE54F6B0DA3FB060037169F /* SKMainToolbarController.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SKMainToolbarController.m; sourceTree = "<group>"; };
 		CEE54F6E0DA3FBE00037169F /* NSSegmentedControl_SKExtensions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = NSSegmentedControl_SKExtensions.h; sourceTree = "<group>"; };
@@ -1293,24 +1301,14 @@
 		CEE54F8E0DA3FE9A0037169F /* NSValueTransformer_SKExtensions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = NSValueTransformer_SKExtensions.h; sourceTree = "<group>"; };
 		CEE54F8F0DA3FE9A0037169F /* NSValueTransformer_SKExtensions.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = NSValueTransformer_SKExtensions.m; sourceTree = "<group>"; };
 		CEE7B7451F7A84E800004238 /* synctex_parser_local.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = synctex_parser_local.h; sourceTree = "<group>"; };
-		CEE7E76324426BFF0034690E /* PDFAnnotationTextWidget_SKExtensions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PDFAnnotationTextWidget_SKExtensions.h; sourceTree = "<group>"; };
-		CEE7E76424426BFF0034690E /* PDFAnnotationTextWidget_SKExtensions.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PDFAnnotationTextWidget_SKExtensions.m; sourceTree = "<group>"; };
-		CEE7E77624426C180034690E /* PDFAnnotationButtonWidget_SKExtensions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PDFAnnotationButtonWidget_SKExtensions.h; sourceTree = "<group>"; };
-		CEE7E77724426C180034690E /* PDFAnnotationButtonWidget_SKExtensions.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PDFAnnotationButtonWidget_SKExtensions.m; sourceTree = "<group>"; };
-		CEE7E77924426C380034690E /* PDFAnnotationChoiceWidget_SKExtensions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PDFAnnotationChoiceWidget_SKExtensions.h; sourceTree = "<group>"; };
-		CEE7E77A24426C380034690E /* PDFAnnotationChoiceWidget_SKExtensions.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PDFAnnotationChoiceWidget_SKExtensions.m; sourceTree = "<group>"; };
 		CEE9BC0614CDD98100262718 /* SKBookmarkSheetController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SKBookmarkSheetController.h; sourceTree = "<group>"; };
 		CEE9BC0714CDD98100262718 /* SKBookmarkSheetController.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SKBookmarkSheetController.m; sourceTree = "<group>"; };
-		CEEA05D12CCD49F400D7417A /* PDFAnnotationStamp_SKExtensions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PDFAnnotationStamp_SKExtensions.h; sourceTree = "<group>"; };
-		CEEA05D22CCD49F400D7417A /* PDFAnnotationStamp_SKExtensions.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PDFAnnotationStamp_SKExtensions.m; sourceTree = "<group>"; };
 		CEEC0A080DCB2594003DD9B6 /* SKMainWindowController_UI.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SKMainWindowController_UI.h; sourceTree = "<group>"; };
 		CEEC0A090DCB2594003DD9B6 /* SKMainWindowController_UI.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SKMainWindowController_UI.m; sourceTree = "<group>"; };
 		CEECD61A12E9E30B00B9E35E /* NSError_SKExtensions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = NSError_SKExtensions.h; sourceTree = "<group>"; };
 		CEECD61B12E9E30B00B9E35E /* NSError_SKExtensions.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = NSError_SKExtensions.m; sourceTree = "<group>"; };
 		CEED148A2709EE4D00A8C4AA /* SKBasePDFView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SKBasePDFView.h; sourceTree = "<group>"; };
 		CEED148B2709EE4D00A8C4AA /* SKBasePDFView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SKBasePDFView.m; sourceTree = "<group>"; };
-		CEEE7C500E7D3F2000B7B208 /* PDFAnnotationInk_SKExtensions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PDFAnnotationInk_SKExtensions.h; sourceTree = "<group>"; };
-		CEEE7C510E7D3F2000B7B208 /* PDFAnnotationInk_SKExtensions.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = PDFAnnotationInk_SKExtensions.m; sourceTree = "<group>"; };
 		CEF02AE82C087F3A001C150A /* SKThumbnailStamp.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SKThumbnailStamp.h; sourceTree = "<group>"; };
 		CEF02AE92C087F3A001C150A /* SKThumbnailStamp.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SKThumbnailStamp.m; sourceTree = "<group>"; };
 		CEF1D626117EFB760069E249 /* applehelp.init */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = applehelp.init; sourceTree = "<group>"; };
@@ -2012,6 +2010,8 @@
 				CED4DA242707B330001E09A8 /* SKThumbnailImageView.m */,
 				CE1CF48323FAA2DD005B5B40 /* SKThumbnailView.h */,
 				CE1CF48423FAA2DD005B5B40 /* SKThumbnailView.m */,
+				CE15D7E43087D6980049CDF6 /* SKTimerView.h */,
+				CE15D7E53087D6980049CDF6 /* SKTimerView.m */,
 				CE20938E0C5F9A8D009D3EFB /* SKTopBarView.h */,
 				CE20938F0C5F9A8D009D3EFB /* SKTopBarView.m */,
 			);
@@ -2363,30 +2363,6 @@
 			children = (
 				CEE54D860DA2E37B0037169F /* PDFAnnotation_SKExtensions.h */,
 				CEE54D870DA2E37B0037169F /* PDFAnnotation_SKExtensions.m */,
-				CEE54D910DA2E5E10037169F /* PDFAnnotationCircle_SKExtensions.h */,
-				CEE54D920DA2E5E10037169F /* PDFAnnotationCircle_SKExtensions.m */,
-				CEE54DAC0DA2E8CD0037169F /* PDFAnnotationFreeText_SKExtensions.h */,
-				CEE54DAD0DA2E8CD0037169F /* PDFAnnotationFreeText_SKExtensions.m */,
-				CEEE7C500E7D3F2000B7B208 /* PDFAnnotationInk_SKExtensions.h */,
-				CEEE7C510E7D3F2000B7B208 /* PDFAnnotationInk_SKExtensions.m */,
-				CEE54D9A0DA2E7B30037169F /* PDFAnnotationLine_SKExtensions.h */,
-				CEE54D9B0DA2E7B30037169F /* PDFAnnotationLine_SKExtensions.m */,
-				CEC3AD220E23EC0300F40B0B /* PDFAnnotationLink_SKExtensions.h */,
-				CEC3AD230E23EC0300F40B0B /* PDFAnnotationLink_SKExtensions.m */,
-				CEE54DB20DA2E99D0037169F /* PDFAnnotationMarkup_SKExtensions.h */,
-				CEE54DB30DA2E99D0037169F /* PDFAnnotationMarkup_SKExtensions.m */,
-				CEE54D960DA2E6FC0037169F /* PDFAnnotationSquare_SKExtensions.h */,
-				CEE54D970DA2E6FC0037169F /* PDFAnnotationSquare_SKExtensions.m */,
-				CEEA05D12CCD49F400D7417A /* PDFAnnotationStamp_SKExtensions.h */,
-				CEEA05D22CCD49F400D7417A /* PDFAnnotationStamp_SKExtensions.m */,
-				CE4642E30DF5CBD900CFD8D2 /* PDFAnnotationText_SKExtensions.h */,
-				CE4642E40DF5CBD900CFD8D2 /* PDFAnnotationText_SKExtensions.m */,
-				CEE7E76324426BFF0034690E /* PDFAnnotationTextWidget_SKExtensions.h */,
-				CEE7E76424426BFF0034690E /* PDFAnnotationTextWidget_SKExtensions.m */,
-				CEE7E77624426C180034690E /* PDFAnnotationButtonWidget_SKExtensions.h */,
-				CEE7E77724426C180034690E /* PDFAnnotationButtonWidget_SKExtensions.m */,
-				CEE7E77924426C380034690E /* PDFAnnotationChoiceWidget_SKExtensions.h */,
-				CEE7E77A24426C380034690E /* PDFAnnotationChoiceWidget_SKExtensions.m */,
 				CE3A3D2A0B78C0A0006B64D3 /* SKNPDFAnnotationNote_SKExtensions.h */,
 				CE3A3D2B0B78C0A0006B64D3 /* SKNPDFAnnotationNote_SKExtensions.m */,
 				CE11CFEA29D86E5A00C6C217 /* PDFDestination_SKExtensions.h */,
@@ -2487,6 +2463,7 @@
 			);
 			dependencies = (
 				CE7DC75B0E0928D700D6D76D /* PBXTargetDependency */,
+				CE2BD8610BD4144000A5F4DB /* PBXTargetDependency */,
 				CEDA05792295BE8B00881DE1 /* PBXTargetDependency */,
 				CEFD68710C01D3E50027B933 /* PBXTargetDependency */,
 				CE816A030D70F8F7008D807D /* PBXTargetDependency */,
@@ -2558,17 +2535,18 @@
 			knownRegions = (
 				Base,
 				en,
-				ja,
-				fr,
-				de,
 				nl,
+				de,
+				fr,
 				it,
 				es,
-				ru,
 				cs,
-				zh_TW,
 				pl,
+				ru,
+				tr,
+				ja,
 				zh_CN,
+				zh_TW,
 				"zh-Hant",
 				"zh-Hans",
 			);
@@ -3069,7 +3047,6 @@
 				CE3A41580B790C56006B64D3 /* SKDragImageView.m in Sources */,
 				CE3A45530B7A04A4006B64D3 /* NSBezierPath_SKExtensions.m in Sources */,
 				CEBCA4C02868A93A00E6376E /* SKLine.m in Sources */,
-				CEEA05D32CCD49F400D7417A /* PDFAnnotationStamp_SKExtensions.m in Sources */,
 				CE4EBDDA0B7BF3B30091F228 /* SKSideWindow.m in Sources */,
 				CE2526362B3834E40084F43D /* NSToolbarItem_SKExtensions.m in Sources */,
 				CE38ECD30B8093B200A1B779 /* NSString_SKExtensions.m in Sources */,
@@ -3080,7 +3057,6 @@
 				CE820AEF21A04EB100AD34BE /* NSWindow_SKExtensions.m in Sources */,
 				CE2DE4EE0B85DB6300D0DA12 /* NSCursor_SKExtensions.m in Sources */,
 				CE2DE4FD0B85DBD400D0DA12 /* SKImageToolTipWindow.m in Sources */,
-				CEE7E77B24426C380034690E /* PDFAnnotationChoiceWidget_SKExtensions.m in Sources */,
 				CE2DE50D0B85DC4000D0DA12 /* PDFPage_SKExtensions.m in Sources */,
 				CE2DEB1C0B8618DE00D0DA12 /* SKFindController.m in Sources */,
 				CE2DED6C0B86334900D0DA12 /* SKFieldEditor.m in Sources */,
@@ -3151,24 +3127,17 @@
 				CEA8FCD60D89C34A00E8A6F4 /* SKAnimatedBorderlessWindow.m in Sources */,
 				CEB4EC502D87409100CA01A1 /* SKNoteToolbarController.m in Sources */,
 				CEE54D880DA2E37B0037169F /* PDFAnnotation_SKExtensions.m in Sources */,
-				CEE54D930DA2E5E10037169F /* PDFAnnotationCircle_SKExtensions.m in Sources */,
-				CEE54D980DA2E6FC0037169F /* PDFAnnotationSquare_SKExtensions.m in Sources */,
 				CECE6C3F2188AE9A00F6179D /* SKSelectionCommand.m in Sources */,
-				CEE54D9C0DA2E7B30037169F /* PDFAnnotationLine_SKExtensions.m in Sources */,
-				CEE54DAE0DA2E8CD0037169F /* PDFAnnotationFreeText_SKExtensions.m in Sources */,
-				CEE54DB40DA2E99D0037169F /* PDFAnnotationMarkup_SKExtensions.m in Sources */,
 				CE5CB23F2740329E00315060 /* SKChainedUndoManager.m in Sources */,
 				CEE54F6C0DA3FB060037169F /* SKMainToolbarController.m in Sources */,
 				CEE54F700DA3FBE00037169F /* NSSegmentedControl_SKExtensions.m in Sources */,
 				CEE54F900DA3FE9A0037169F /* NSValueTransformer_SKExtensions.m in Sources */,
 				CECF61FF0DB258D600587D96 /* SKFontWell.m in Sources */,
-				CEE7E77824426C180034690E /* PDFAnnotationButtonWidget_SKExtensions.m in Sources */,
 				CEE176E40DBD5B0C00E6C317 /* PDFDocumentView_SKExtensions.m in Sources */,
 				CECB03D30DC7503A0000B16B /* SKGroupedSearchResult.m in Sources */,
 				CEEC0A0A0DCB2594003DD9B6 /* SKMainWindowController_UI.m in Sources */,
 				CE7F43910DE1F1980061A839 /* NSUserDefaults_SKExtensions.m in Sources */,
 				CE0ECD1C0DE73604006EEDDB /* NSDocument_SKExtensions.m in Sources */,
-				CE4642E50DF5CBD900CFD8D2 /* PDFAnnotationText_SKExtensions.m in Sources */,
 				CE4643CF0DF6B5A400CFD8D2 /* SKJoinCommand.m in Sources */,
 				CE4645910DF8140200CFD8D2 /* SKNumberArrayFormatter.m in Sources */,
 				CE34FFA80DFF58FB00A7FFE6 /* NSEvent_SKExtensions.m in Sources */,
@@ -3177,20 +3146,18 @@
 				CE08EBF5218C5DCD00D2DFCC /* NSPasteboard_SKExtensions.m in Sources */,
 				CEDC7B1A2913CD2500032269 /* SKLoupeController.m in Sources */,
 				CE3401E60E01388700A7FFE6 /* NSNumber_SKExtensions.m in Sources */,
-				CEC3AD240E23EC0300F40B0B /* PDFAnnotationLink_SKExtensions.m in Sources */,
 				CE3364310E2761E9005F99E6 /* synctex_parser.c in Sources */,
 				CE3366DF0E28BCFA005F99E6 /* SKPDFSyncRecord.m in Sources */,
 				CEC29536275A7D58000F2D4C /* SKPreferencesCommand.m in Sources */,
 				CE09FC3C0E3886C100BDF413 /* SKRuntime.m in Sources */,
-				CEEE7C520E7D3F2000B7B208 /* PDFAnnotationInk_SKExtensions.m in Sources */,
 				CE05A7380E9024ED0060BB07 /* SKPresentationOptionsSheetController.m in Sources */,
 				CEDE68E5201FDCB5000D881A /* SKKeychain.m in Sources */,
 				CE05A86F0E90ED950060BB07 /* SKTextFieldSheetController.m in Sources */,
 				CEAA8F2F0EA2A86200C16FE4 /* SKNoteText.m in Sources */,
+				CE15D7E63087D6980049CDF6 /* SKTimerView.m in Sources */,
 				CE7611650EA49D1400301E45 /* SKPrintableView.m in Sources */,
 				CE19E7A9275B7BC1007EBD8B /* SKDisplayPrefs.m in Sources */,
 				CE32531F0F4723EA0021BADD /* SKMainWindowController_Actions.m in Sources */,
-				CEE7E76524426BFF0034690E /* PDFAnnotationTextWidget_SKExtensions.m in Sources */,
 				CE9B804A1030642400EA8774 /* SKTransitionInfo.m in Sources */,
 				CEA2045F1050233E008E082B /* SKPrintAccessoryController.m in Sources */,
 				CE5BAF4410511A0F00161B87 /* PDFOutline_SKExtensions.m in Sources */,
@@ -3329,6 +3296,7 @@
 				CEC4C3420CA90CA200299397 /* es */,
 				CEF8773611905923006436A2 /* pl */,
 				CE4F96F40CFB4AC200DBEA14 /* ru */,
+				CE4D389530507207000083E6 /* tr */,
 				CE157F0912D4EBE600515B85 /* ja */,
 				CE1632C11582AC7700CFF419 /* zh_CN */,
 				CEB53FF50F261D1400723C1F /* zh_TW */,
@@ -3347,6 +3315,7 @@
 				CEC4C33F0CA90CA200299397 /* es */,
 				CEF877371190592B006436A2 /* pl */,
 				CE4F96F10CFB4ABA00DBEA14 /* ru */,
+				CE4D389430507207000083E6 /* tr */,
 				CE157F0812D4EBE600515B85 /* ja */,
 				CE1632C01582AC7000CFF419 /* zh_CN */,
 				CEB53FF20F261D1400723C1F /* zh_TW */,
@@ -3365,6 +3334,7 @@
 				CE0D371F24323E4900451593 /* es */,
 				CE0D372124323E5200451593 /* pl */,
 				CE0D371E24323E4500451593 /* ru */,
+				CE4D38C83050750C000083E6 /* tr */,
 				CE0D372224323E5400451593 /* ja */,
 				CE0D37242432410700451593 /* zh_CN */,
 				CE0D37252432411900451593 /* zh_TW */,
@@ -3383,6 +3353,7 @@
 				CE0E84E8114D520900E37F38 /* es */,
 				CEF877541190593E006436A2 /* pl */,
 				CE0E84E4114D51EC00E37F38 /* ru */,
+				CE4D38C93050751B000083E6 /* tr */,
 				CE157EEE12D4EBC100515B85 /* ja */,
 				CE1632BE1582AC6600CFF419 /* zh_CN */,
 				CE0E84EC114D521F00E37F38 /* zh_TW */,
@@ -3401,6 +3372,7 @@
 				CE0E84E9114D520900E37F38 /* es */,
 				CEF877481190593E006436A2 /* pl */,
 				CE0E84E5114D51EC00E37F38 /* ru */,
+				CE4D38BE30507455000083E6 /* tr */,
 				CE157EE212D4EBC000515B85 /* ja */,
 				CE1632B51582AC4100CFF419 /* zh_CN */,
 				CE0E84ED114D521F00E37F38 /* zh_TW */,
@@ -3419,6 +3391,7 @@
 				CE0E84EA114D520900E37F38 /* es */,
 				CEF8773F1190593E006436A2 /* pl */,
 				CE0E84E6114D51EC00E37F38 /* ru */,
+				CE4D38B93050740D000083E6 /* tr */,
 				CE157ED912D4EBC000515B85 /* ja */,
 				CE1632B01582AC2900CFF419 /* zh_CN */,
 				CE0E84EE114D521F00E37F38 /* zh_TW */,
@@ -3437,6 +3410,7 @@
 				CE0E84EB114D520900E37F38 /* es */,
 				CEF8773B1190593E006436A2 /* pl */,
 				CE0E84E7114D51EC00E37F38 /* ru */,
+				CE4D38B4305073C1000083E6 /* tr */,
 				CE157ED512D4EBC000515B85 /* ja */,
 				CE1632AC1582AC1300CFF419 /* zh_CN */,
 				CE0E84EF114D521F00E37F38 /* zh_TW */,
@@ -3455,6 +3429,7 @@
 				CE1098FA1613D05A00C4FA18 /* es */,
 				CE1098F81613D05100C4FA18 /* pl */,
 				CE1098F91613D05700C4FA18 /* ru */,
+				CE4D38B7305073F0000083E6 /* tr */,
 				CE1098F71613D04D00C4FA18 /* ja */,
 				CE1098FB1613D06400C4FA18 /* zh_CN */,
 				CE1098FC1613D06900C4FA18 /* zh_TW */,
@@ -3473,6 +3448,7 @@
 				CE13EC18255F41F2000F47CF /* es */,
 				CE13EC19255F41F6000F47CF /* pl */,
 				CE13EC1A255F41F7000F47CF /* ru */,
+				CE4D38CB3050753A000083E6 /* tr */,
 				CE13EC1E255F42E9000F47CF /* ja */,
 				CE13EC1D255F42DA000F47CF /* zh_CN */,
 				CE13EC1B255F4200000F47CF /* zh_TW */,
@@ -3491,6 +3467,7 @@
 				CEC4C3450CA90CA200299397 /* es */,
 				CEF87733119058F7006436A2 /* pl */,
 				CE4F96F70CFB4ACA00DBEA14 /* ru */,
+				CE4D389630507207000083E6 /* tr */,
 				CE157F0A12D4EBE600515B85 /* ja */,
 				CE1632C21582AC7B00CFF419 /* zh_CN */,
 				CEB53FF80F261D1500723C1F /* zh_TW */,
@@ -3518,6 +3495,7 @@
 				CEC4C3540CA90CA200299397 /* es */,
 				CEF8773411905909006436A2 /* pl */,
 				CE4F96FA0CFB4AD400DBEA14 /* ru */,
+				CE4D389830507207000083E6 /* tr */,
 				CE157F0C12D4EBE600515B85 /* ja */,
 				CE1632C41582AC8300CFF419 /* zh_CN */,
 				CEB540460F261D1700723C1F /* zh_TW */,
@@ -3736,6 +3714,7 @@
 				CE9768A811611C28008DCB8F /* es */,
 				CEF8773C1190593E006436A2 /* pl */,
 				CE9768A711611C25008DCB8F /* ru */,
+				CE4D38B6305073E2000083E6 /* tr */,
 				CE157ED612D4EBC000515B85 /* ja */,
 				CE1632AE1582AC1D00CFF419 /* zh_CN */,
 				CE9768A911611C2D008DCB8F /* zh_TW */,
@@ -3754,6 +3733,7 @@
 				CEF60DFD114C0EC10074ACC4 /* es */,
 				CEF877551190593E006436A2 /* pl */,
 				CEF60DE7114C0EA80074ACC4 /* ru */,
+				CE4D38CA3050752A000083E6 /* tr */,
 				CE157EEF12D4EBC100515B85 /* ja */,
 				CE1632BF1582AC6A00CFF419 /* zh_CN */,
 				CEF60E13114C0ED70074ACC4 /* zh_TW */,
@@ -3771,6 +3751,8 @@
 				CEF60DD3114C0E8E0074ACC4 /* it */,
 				CEF60DFF114C0EC10074ACC4 /* es */,
 				CEF877521190593E006436A2 /* pl */,
+				CE4D38C7305074EF000083E6 /* ru */,
+				CE4D38C6305074C0000083E6 /* tr */,
 				CE157EEC12D4EBC100515B85 /* ja */,
 				CE1632BD1582AC6200CFF419 /* zh_CN */,
 				CEF60E15114C0ED70074ACC4 /* zh_TW */,
@@ -3789,6 +3771,7 @@
 				CEF60E00114C0EC10074ACC4 /* es */,
 				CEF877501190593E006436A2 /* pl */,
 				CEF60DEA114C0EA80074ACC4 /* ru */,
+				CE4D38C5305074AE000083E6 /* tr */,
 				CE157EEA12D4EBC000515B85 /* ja */,
 				CE1632BC1582AC5E00CFF419 /* zh_CN */,
 				CEF60E16114C0ED70074ACC4 /* zh_TW */,
@@ -3807,6 +3790,7 @@
 				CEF60E02114C0EC10074ACC4 /* es */,
 				CEF8774E1190593E006436A2 /* pl */,
 				CEF60DEC114C0EA80074ACC4 /* ru */,
+				CE4D38C4305074A1000083E6 /* tr */,
 				CE157EE812D4EBC000515B85 /* ja */,
 				CE1632BB1582AC5A00CFF419 /* zh_CN */,
 				CEF60E18114C0ED70074ACC4 /* zh_TW */,
@@ -3825,6 +3809,7 @@
 				CEF60E03114C0EC10074ACC4 /* es */,
 				CEF8774C1190593E006436A2 /* pl */,
 				CEF60DED114C0EA80074ACC4 /* ru */,
+				CE4D38C230507489000083E6 /* tr */,
 				CE157EE612D4EBC000515B85 /* ja */,
 				CE1632B91582AC5200CFF419 /* zh_CN */,
 				CEF60E19114C0ED70074ACC4 /* zh_TW */,
@@ -3843,6 +3828,7 @@
 				CEF60E04114C0EC10074ACC4 /* es */,
 				CEF8774B1190593E006436A2 /* pl */,
 				CEF60DEE114C0EA80074ACC4 /* ru */,
+				CE4D38C13050747A000083E6 /* tr */,
 				CE157EE512D4EBC000515B85 /* ja */,
 				CE1632B81582AC4F00CFF419 /* zh_CN */,
 				CEF60E1A114C0ED70074ACC4 /* zh_TW */,
@@ -3861,6 +3847,7 @@
 				CEF60E05114C0EC10074ACC4 /* es */,
 				CEF8774A1190593E006436A2 /* pl */,
 				CEF60DEF114C0EA80074ACC4 /* ru */,
+				CE4D38C03050746E000083E6 /* tr */,
 				CE157EE412D4EBC000515B85 /* ja */,
 				CE1632B71582AC4B00CFF419 /* zh_CN */,
 				CEF60E1B114C0ED70074ACC4 /* zh_TW */,
@@ -3879,6 +3866,7 @@
 				CEF60E06114C0EC10074ACC4 /* es */,
 				CEF877491190593E006436A2 /* pl */,
 				CEF60DF0114C0EA80074ACC4 /* ru */,
+				CE4D38BF30507461000083E6 /* tr */,
 				CE157EE312D4EBC000515B85 /* ja */,
 				CE1632B61582AC4700CFF419 /* zh_CN */,
 				CEF60E1C114C0ED70074ACC4 /* zh_TW */,
@@ -3897,6 +3885,7 @@
 				CEF60E07114C0EC10074ACC4 /* es */,
 				CEF877471190593E006436A2 /* pl */,
 				CEF60DF1114C0EA80074ACC4 /* ru */,
+				CE4D38BD30507449000083E6 /* tr */,
 				CE157EE112D4EBC000515B85 /* ja */,
 				CE1632B41582AC3C00CFF419 /* zh_CN */,
 				CEF60E1D114C0ED70074ACC4 /* zh_TW */,
@@ -3915,6 +3904,7 @@
 				CEF60E0A114C0EC10074ACC4 /* es */,
 				CEF877421190593E006436A2 /* pl */,
 				CEF60DF4114C0EA80074ACC4 /* ru */,
+				CE4D38BB3050742C000083E6 /* tr */,
 				CE157EDC12D4EBC000515B85 /* ja */,
 				CE1632B21582AC3200CFF419 /* zh_CN */,
 				CEF60E20114C0ED70074ACC4 /* zh_TW */,
@@ -3933,6 +3923,7 @@
 				CEF60E0D114C0EC10074ACC4 /* es */,
 				CEF8773D1190593E006436A2 /* pl */,
 				CEF60DF7114C0EA80074ACC4 /* ru */,
+				CE4D38B5305073D5000083E6 /* tr */,
 				CE157ED712D4EBC000515B85 /* ja */,
 				CE1632AD1582AC1800CFF419 /* zh_CN */,
 				CEF60E23114C0ED70074ACC4 /* zh_TW */,
@@ -3951,6 +3942,7 @@
 				CEF60E0F114C0EC10074ACC4 /* es */,
 				CEF877391190593E006436A2 /* pl */,
 				CEF60DF9114C0EA80074ACC4 /* ru */,
+				CE4D38B3305073B3000083E6 /* tr */,
 				CE157ED312D4EBC000515B85 /* ja */,
 				CE1632AB1582AC0D00CFF419 /* zh_CN */,
 				CEF60E25114C0ED70074ACC4 /* zh_TW */,
@@ -3969,6 +3961,7 @@
 				CEF60E10114C0EC10074ACC4 /* es */,
 				CEF877381190593E006436A2 /* pl */,
 				CEF60DFA114C0EA80074ACC4 /* ru */,
+				CE4D38B230507398000083E6 /* tr */,
 				CE157ED212D4EBC000515B85 /* ja */,
 				CE1632AA1582AC0600CFF419 /* zh_CN */,
 				CEF60E26114C0ED70074ACC4 /* zh_TW */,
@@ -3987,6 +3980,7 @@
 				CEF60E11114C0EC10074ACC4 /* es */,
 				CEF877431190593E006436A2 /* pl */,
 				CEF60DFB114C0EA80074ACC4 /* ru */,
+				CE4D38BC30507438000083E6 /* tr */,
 				CE157EDD12D4EBC000515B85 /* ja */,
 				CE1632B31582AC3700CFF419 /* zh_CN */,
 				CEF60E27114C0ED70074ACC4 /* zh_TW */,
@@ -4005,6 +3999,7 @@
 				CEF60E12114C0EC10074ACC4 /* es */,
 				CEF8774D1190593E006436A2 /* pl */,
 				CEF60DFC114C0EA80074ACC4 /* ru */,
+				CE4D38C330507494000083E6 /* tr */,
 				CE157EE712D4EBC000515B85 /* ja */,
 				CE1632BA1582AC5600CFF419 /* zh_CN */,
 				CEF60E28114C0ED70074ACC4 /* zh_TW */,
@@ -4023,6 +4018,7 @@
 				CEF60E0B114C0EC10074ACC4 /* es */,
 				CEF877401190593E006436A2 /* pl */,
 				CEF60DF5114C0EA80074ACC4 /* ru */,
+				CE4D38BA3050741D000083E6 /* tr */,
 				CE157EDA12D4EBC000515B85 /* ja */,
 				CE1632B11582AC2D00CFF419 /* zh_CN */,
 				CEF60E21114C0ED70074ACC4 /* zh_TW */,
@@ -4041,6 +4037,7 @@
 				CEFBB33F13AA73BC00162F75 /* ja */,
 				CEFBB34013AA73C900162F75 /* pl */,
 				CEFBB34113AA73CB00162F75 /* ru */,
+				CE4D38B830507400000083E6 /* tr */,
 				CEFBB34213AA73D400162F75 /* es */,
 				CEFBB34313AA73D600162F75 /* zh_TW */,
 				CE1632AF1582AC2200CFF419 /* zh_CN */,
@@ -4059,6 +4056,7 @@
 				CEFE71991129AAC40018CD74 /* es */,
 				CEF8773511905912006436A2 /* pl */,
 				CEFE719B1129AAD00018CD74 /* ru */,
+				CE4D389730507207000083E6 /* tr */,
 				CE157F0B12D4EBE600515B85 /* ja */,
 				CE1632C31582AC7F00CFF419 /* zh_CN */,
 				CEFE719C1129AAD80018CD74 /* zh_TW */,

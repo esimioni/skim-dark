@@ -98,6 +98,13 @@ static NSArray *minimumCoverForBookmarks(NSArray *items);
 
 static inline NSLayoutConstraint *trailingConstraint(NSView *view);
 
+enum {
+    SKBookmarkTagBookmarksMenu = 10,
+    SKBookmarkTagPreviousSession,
+    SKBookmarkTagClosedDocuments,
+    SKBookmarkTagCurrentDocument,
+};
+
 @interface SKBookmarkController ()
 - (void)setupToolbar;
 - (void)saveBookmarksData;
@@ -106,6 +113,7 @@ static inline NSLayoutConstraint *trailingConstraint(NSView *view);
 - (void)startObservingBookmarks:(NSArray *)newBookmarks;
 - (void)stopObservingBookmarks:(NSArray *)oldBookmarks;
 @property (nonatomic, readonly) NSUndoManager *undoManager;
+- (NSArray *)closedDocumentBookmarks;
 @end
 
 @implementation SKBookmarkController
@@ -257,33 +265,31 @@ static NSUInteger maxRecentDocumentsCount = 0;
 #pragma mark Recent Documents
 
 - (SKBookmark *)recentDocumentAtURL:(NSURL *)fileURL {
-    NSString *path = [fileURL path];
     for (SKBookmark *info in recentDocuments) {
-        if ([[[info fileURL] path] isCaseInsensitiveEqual:path])
+        if ([info hasFileURL:fileURL])
             return info;
     }
     return nil;
 }
 
 - (BOOL)addRecentDocumentForURL:(NSURL *)fileURL pageIndex:(NSUInteger)pageIndex snapshots:(NSArray *)snapshots {
+    // fileURL must exist when this is called
     if (maxRecentDocumentsCount <= 0 || appIsTerminating)
         return YES;
     
-    if (fileURL) {
-        SKBookmark *info = [[SKBookmark alloc] initWithURL:fileURL pageIndex:pageIndex snapshots:snapshots];
-        if (info) {
-            SKBookmark *oldInfo = [self recentDocumentAtURL:fileURL];
-            if (oldInfo)
-                [recentDocuments removeObjectIdenticalTo:oldInfo];
-            [recentDocuments insertObject:info atIndex:0];
-            NSUInteger maxCount = maxRecentDocumentsCount + [[[NSDocumentController sharedDocumentController] documents] count];
-            while ([recentDocuments count] > maxCount)
-                [recentDocuments removeLastObject];
-            
-            [self performSelectorOnce:@selector(saveBookmarksData) afterDelay:SAVE_DELAY];
-            
-            return YES;
-        }
+    SKBookmark *info = [[SKBookmark alloc] initWithURL:fileURL pageIndex:pageIndex snapshots:snapshots];
+    if (info) {
+        SKBookmark *oldInfo = [self recentDocumentAtURL:fileURL];
+        if (oldInfo)
+            [recentDocuments removeObjectIdenticalTo:oldInfo];
+        [recentDocuments insertObject:info atIndex:0];
+        NSUInteger maxCount = maxRecentDocumentsCount + [[[NSDocumentController sharedDocumentController] documents] count];
+        while ([recentDocuments count] > maxCount)
+            [recentDocuments removeLastObject];
+        
+        [self performSelectorOnce:@selector(saveBookmarksData) afterDelay:SAVE_DELAY];
+        
+        return YES;
     }
     
     return NO;
@@ -443,6 +449,11 @@ static NSUInteger maxRecentDocumentsCount = 0;
 }
 
 - (IBAction)openBookmark:(id)sender {
+    SKBookmark *bookmark = [sender representedObject];
+    if ([sender tag] == SKBookmarkTagClosedDocuments && [bookmark countOfChildren] == 0) {
+        NSArray *children = [self closedDocumentBookmarks];
+        [bookmark insertChildren:children atIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, [children count])]];
+    }
     [[NSDocumentController sharedDocumentController] openDocumentWithBookmark:[sender representedObject] completionHandler:^(NSDocument *document, BOOL documentWasAlreadyOpen, NSError *error){
         if (document == nil && error && [error isUserCancelledError] == NO)
             [NSApp presentError:error];
@@ -635,21 +646,49 @@ static NSUInteger maxRecentDocumentsCount = 0;
         return nil;
 }
 
+static inline BOOL bookmarkHasFileURL(SKBookmark *bm, NSArray *fileURLs) {
+    for (NSURL *fileURL in fileURLs) {
+        if ([bm hasFileURL:fileURL])
+            return YES;
+    }
+    return NO;
+}
+
 - (NSArray *)closedDocumentBookmarks {
-    NSArray *openFileURLs = [[[NSDocumentController sharedDocumentController] documents] valueForKey:@"fileURL"];
+    NSMutableArray *openFileURLs = [NSMutableArray array];
+    for (NSDocument *document in [[NSDocumentController sharedDocumentController] documents]) {
+        NSURL *fileURL = [document fileURL];
+        if ([fileURL checkResourceIsReachableAndReturnError:NULL])
+            [openFileURLs addObject:fileURL];
+    }
     NSMutableArray *closedBms = [NSMutableArray array];
     for (SKBookmark *aBm in recentDocuments) {
-        NSURL *fileURL = [aBm fileURL];
-        if (fileURL && ([closedBms count] > 0 || [openFileURLs containsObject:fileURL] == NO))
+        if (([closedBms count] > 0 || bookmarkHasFileURL(aBm, openFileURLs) == NO) && [aBm fileURL])
             [closedBms addObject:aBm];
     }
     return closedBms;
 }
 
+static void addBookmarksWithFileURLToArray(NSMutableArray *array, SKBookmark *bookmark, NSURL *fileURL) {
+    switch ([bookmark bookmarkType]) {
+        case SKBookmarkTypeBookmark:
+            if ([bookmark hasFileURL:fileURL])
+                [array addObject:bookmark];
+            break;
+        case SKBookmarkTypeFolder:
+            for (SKBookmark *bm in [bookmark children])
+                addBookmarksWithFileURLToArray(array, bm, fileURL);
+            break;
+        default:
+            break;
+    }
+}
+
 - (SKBookmark *)currentDocumentBookmark {
     NSURL *fileURL = [[[[NSApp mainWindow] windowController] document] fileURL];
-    if (fileURL) {
-        NSArray *currentBookmarks = [[[self bookmarkRoot] entireContents] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"fileURL = %@", fileURL]];
+    if ([fileURL checkResourceIsReachableAndReturnError:NULL]) {
+        NSMutableArray *currentBookmarks = [NSMutableArray array];
+        addBookmarksWithFileURLToArray(currentBookmarks, bookmarkRoot, fileURL);
         if ([currentBookmarks count] > 1) {
             return [[SKBookmark alloc] initFolderWithChildren:[[NSArray alloc] initWithArray:currentBookmarks copyItems:YES] label:NSLocalizedString(@"Current Document", @"Menu item title")];
         }
@@ -664,13 +703,6 @@ static inline BOOL containsFolders(SKBookmark *bookmark) {
     }
     return NO;
 }
-
-enum {
-    SKBookmarkTagBookmarksMenu = 10,
-    SKBookmarkTagPreviousSession,
-    SKBookmarkTagClosedDocuments,
-    SKBookmarkTagCurrentDocument,
-};
 
 - (void)menuNeedsUpdate:(NSMenu *)menu {
     if (menu == [outlineView menu]) {
@@ -708,10 +740,6 @@ enum {
         
         if ([bookmark isKindOfClass:[SKBookmark class]]) {
             NSArray *bookmarks = [bookmark children];
-            if (tag == SKBookmarkTagClosedDocuments && [bookmarks count] == 0) {
-                bookmarks = [self closedDocumentBookmarks];
-                [bookmark insertChildren:bookmarks atIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, [bookmarks count])]];
-            }
             if (tag == SKBookmarkTagBookmarksMenu) {
                 NSInteger i = [menu numberOfItems];
                 while (i-- > 0 && ([[menu itemAtIndex:i] isSeparatorItem] || [[menu itemAtIndex:i] representedObject]))
@@ -733,6 +761,10 @@ enum {
                 }
             } else {
                 [menu removeAllItems];
+                if (tag == SKBookmarkTagClosedDocuments && [bookmarks count] == 0) {
+                    bookmarks = [self closedDocumentBookmarks];
+                    [bookmark insertChildren:bookmarks atIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, [bookmarks count])]];
+                }
             }
             if ([menu numberOfItems] > 0 && [bookmarks count] > 0)
                 [menu addItem:[NSMenuItem separatorItem]];

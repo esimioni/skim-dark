@@ -68,6 +68,7 @@
 #import "SKImageToolTipWindow.h"
 #import "SKNoteToolbarController.h"
 #import "SKPresentationNotesAuxiliary.h"
+#import "SKTimerView.h"
 
 #define MAINWINDOWFRAME_KEY         @"windowFrame"
 #define TABGROUP_KEY                @"tabGroup"
@@ -139,35 +140,56 @@ static CGFloat fullScreenToolbarOffset = 0.0;
 
 #pragma mark Presentation Support Methods
 
-- (void)showNotesForPresentationWindow:(NSWindow *)window {
-    NSDocument *notesDocument = [self presentationNotesDocument];
-    if (notesDocument == nil)
-        return;
-    
-    PDFDocument *pdfDoc = [notesDocument pdfDocument];
-    NSInteger offset = [self presentationNotesOffset];
-    NSUInteger pageIndex = MAX(0, MIN((NSInteger)[pdfDoc pageCount], (NSInteger)[[pdfView currentPage] pageIndex] + offset));
-    
-    if (presentationNotesAuxiliary == nil)
-        presentationNotesAuxiliary = [[SKPresentationNotesAuxiliary alloc] init];
-    
-    if (notesDocument == [self document]) {
-        SKSnapshotWindowController *preview = [[SKSnapshotWindowController alloc] init];
-        
-        [presentationNotesAuxiliary setPreviewController:preview];
-        
-        [preview setDelegate:self];
-        
-        NSScreen *screen = [window screen];
-        screen = [[screen alternateScreens] firstObject] ?: screen;
-        
-        [preview setPdfDocument:[pdfView document] previewPageNumber:pageIndex displayOnScreen:screen];
-    
-        [[self document] addWindowController:preview];
-    } else {
-        [notesDocument setCurrentPage:[pdfDoc pageAtIndex:pageIndex]];
+- (NSScreen *)screenForPresentationWindowAvoidingScreen:(NSScreen *)screenToAvoid preferExternal:(BOOL)preferExternal {
+    NSScreen *mainScreen = [savedNormalWindow screen];
+    if (screenToAvoid || preferExternal) {
+        NSArray *allScreens = [NSScreen screens];
+        if ([allScreens count] > 1) {
+            NSMutableDictionary *screens = [NSMutableDictionary dictionary];
+            NSMutableArray *screenNumbers = [NSMutableArray array];
+            NSNumber *avoidScreenNumber = nil;
+            NSNumber *builtinScreenNumber = nil;
+            NSNumber *mainScreenNumber = nil;
+            for (NSScreen *aScreen in allScreens) {
+                NSDictionary *deviceDescription = [aScreen deviceDescription];
+                if ([deviceDescription objectForKey:NSDeviceIsScreen] == nil)
+                    continue;
+                NSNumber *aScreenNumber = [deviceDescription objectForKey:@"NSScreenNumber"];
+                CGDirectDisplayID displayID = (CGDirectDisplayID)[aScreenNumber unsignedIntValue];
+                CGDirectDisplayID primaryDisplayID = CGDisplayMirrorsDisplay(displayID);
+                if (primaryDisplayID == kCGNullDirectDisplay) {
+                    [screenNumbers addObject:aScreenNumber];
+                    [screens setObject:aScreen forKey:aScreenNumber];
+                } else {
+                    aScreenNumber = [NSNumber numberWithUnsignedInt:primaryDisplayID];
+                }
+                if (avoidScreenNumber == nil && [aScreen isEqual:screenToAvoid])
+                    avoidScreenNumber = aScreenNumber;
+                if (preferExternal && builtinScreenNumber == nil && CGDisplayIsBuiltin(displayID))
+                    builtinScreenNumber = aScreenNumber;
+                if (mainScreenNumber == nil && [aScreen isEqual:mainScreen])
+                    mainScreenNumber = aScreenNumber;
+            }
+            if (avoidScreenNumber)
+                [screenNumbers removeObject:avoidScreenNumber];
+            if (builtinScreenNumber && [screenNumbers count] > 1)
+                [screenNumbers removeObject:builtinScreenNumber];
+            if ([screenNumbers count] > 0 && [screenNumbers containsObject:mainScreenNumber] == NO)
+                return [screens objectForKey:[screenNumbers firstObject]];
+        }
     }
-    [self addPresentationNotesNavigation];
+    return mainScreen;
+}
+
+- (PDFPage *)pageForPresentationNotes {
+    NSDocument *notesDocument = [self presentationNotesDocument];
+    NSInteger offset = [self presentationNotesOffset];
+    PDFPage *page = [pdfView currentPage];
+    if (notesDocument != [self document] || offset != 0) {
+        PDFDocument *pdfDoc = [notesDocument pdfDocument];
+        page = [pdfDoc pageAtIndex:MAX(0, MIN((NSInteger)[pdfDoc pageCount] - 1, (NSInteger)[page pageIndex] + offset))];
+    }
+    return page;
 }
 
 - (void)handlePresentationViewPageChanged:(NSNotification *)notification {
@@ -179,14 +201,13 @@ static CGFloat fullScreenToolbarOffset = 0.0;
                 [pdfView setExtendedDisplayMode:kPDFDisplaySinglePage];
             [pdfView goToPage:page];
         }
-        if ([self presentationNotesDocument]) {
-            PDFDocument *pdfDoc = [[self presentationNotesDocument] pdfDocument];
-            NSInteger offset = [self presentationNotesOffset];
-            NSUInteger pageIndex = (NSUInteger)MAX(0, MIN((NSInteger)[pdfDoc pageCount], (NSInteger)[[pdfView currentPage] pageIndex] + offset));
-            if ([self presentationNotesDocument] == [self document])
-                [[[presentationNotesAuxiliary previewController] pdfView] goAndScrollToPage:[pdfDoc pageAtIndex:pageIndex]];
+        NSDocument *notesDocument = [self presentationNotesDocument];
+        if (notesDocument) {
+            page = [self pageForPresentationNotes];
+            if (notesDocument == [self document])
+                [[[presentationNotesAuxiliary previewController] pdfView] goAndScrollToPage:page];
             else
-                [[self presentationNotesDocument] setCurrentPage:[pdfDoc pageAtIndex:pageIndex]];
+                [notesDocument setCurrentPage:page];
         }
     }
 }
@@ -245,12 +266,12 @@ static CGFloat fullScreenToolbarOffset = 0.0;
     
     interactionMode = SKPresentationMode;
     
-    NSScreen *screen = [normalWindow screen];
-    if ([self presentationNotesDocument] && [self presentationNotesDocument] != [self document]) {
-        NSArray *screens = [[[[self presentationNotesDocument] primaryWindow] screen] alternateScreens];
-        if ([screens count] > 0 && [screens containsObject:[screen primaryScreen]] == NO)
-            screen = [screens firstObject];
-    }
+    NSDocument *notesDocument = [self presentationNotesDocument];
+    NSScreen *screen = nil;
+    BOOL preferExternal = [[NSUserDefaults standardUserDefaults] boolForKey:SKPreferExternalDisplayForPresentationKey];
+    if (notesDocument && notesDocument != [self document])
+        screen = [[notesDocument primaryWindow] screen];
+    screen = [self screenForPresentationWindowAvoidingScreen:screen preferExternal:preferExternal];
     
     NSWindow *presentationWindow = [[SKFullScreenWindow alloc] initWithContentRect:[screen frame]];
     [presentationWindow setAlphaValue:0.0];
@@ -267,7 +288,19 @@ static CGFloat fullScreenToolbarOffset = 0.0;
     
     [presentationWindow orderFront:nil];
     
-    [self showNotesForPresentationWindow:presentationWindow];
+    if (notesDocument) {
+        if (presentationNotesAuxiliary == nil)
+            presentationNotesAuxiliary = [[SKPresentationNotesAuxiliary alloc] init];
+        PDFPage *page = [self pageForPresentationNotes];
+        if (notesDocument == [self document]) {
+            screen = [self screenForPresentationWindowAvoidingScreen:screen preferExternal:NO];
+            SKSnapshotWindowController *preview = [self makeSnapshot];
+            [presentationNotesAuxiliary setPreviewController:preview];
+            [preview displayPage:page previewOnScreen:screen];
+        } else {
+            [notesDocument setCurrentPage:page];
+        }
+    }
     
     BOOL shouldFadeOut = NO;
     if ([[normalWindow tabbedWindows] count] > 1) {
@@ -298,7 +331,7 @@ static CGFloat fullScreenToolbarOffset = 0.0;
         }
         completionHandler:^{
             // only hide the dock and menubar when the presentation window is on the primary screen, otherwise no need to block main menu and dock
-            if ([NSScreen screenForWindowHasMenuBar:presentationWindow])
+            if ([[presentationWindow screen] hasMenuBar])
                 [NSApp setPresentationOptions:NSApplicationPresentationHideDock | NSApplicationPresentationHideMenuBar];
             
             [normalWindow orderOutWithoutAnimation];
@@ -315,6 +348,9 @@ static CGFloat fullScreenToolbarOffset = 0.0;
             }
             
             [presentationView didOpen];
+            
+            if (notesDocument)
+                [self addPresentationNotesNavigation];
             
             mwcFlags.isSwitchingFullScreen = 0;
         }];
@@ -556,10 +592,10 @@ static inline void saveFullScreenToolbarOffset(NSWindow *window) {
         [pdfView setBackgroundColor:backgroundColor];
         [secondaryPdfView setBackgroundColor:backgroundColor];
         if ([[NSUserDefaults standardUserDefaults] boolForKey:SKShowSidePanesInFullScreenKey] == NO) {
-            [savedNormalSetup setObject:[self leftSideWidth] forKey:LEFTSIDEPANEWIDTH_KEY];
-            [savedNormalSetup setObject:[self rightSideWidth] forKey:RIGHTSIDEPANEWIDTH_KEY];
-            [self setLeftSideWidth:@0.0];
-            [self setRightSideWidth:@0.0];
+            [savedNormalSetup setObject:[NSNumber numberWithDouble:[self leftSideWidth]] forKey:LEFTSIDEPANEWIDTH_KEY];
+             [savedNormalSetup setObject:[NSNumber numberWithDouble:[self rightSideWidth]] forKey:RIGHTSIDEPANEWIDTH_KEY];
+            [self setLeftSideWidth:0.0];
+            [self setRightSideWidth:0.0];
         }
         if ([[pdfView document] isLocked] == NO) {
             NSDictionary *fullScreenSetup = [[NSUserDefaults standardUserDefaults] dictionaryForKey:SKDefaultFullScreenPDFDisplaySettingsKey];
@@ -575,9 +611,10 @@ static inline void saveFullScreenToolbarOffset(NSWindow *window) {
         NSColor *backgroundColor = [PDFView defaultBackgroundColor];
         [pdfView setBackgroundColor:backgroundColor];
         [secondaryPdfView setBackgroundColor:backgroundColor];
-        // this does nothing when we did not save the pane widths
-        [self setLeftSideWidth:[savedNormalSetup objectForKey:LEFTSIDEPANEWIDTH_KEY]];
-        [self setRightSideWidth:[savedNormalSetup objectForKey:RIGHTSIDEPANEWIDTH_KEY]];
+        if ([savedNormalSetup objectForKey:LEFTSIDEPANEWIDTH_KEY]) {
+            [self setLeftSideWidth:[[savedNormalSetup objectForKey:LEFTSIDEPANEWIDTH_KEY] doubleValue]];
+            [self setRightSideWidth:[[savedNormalSetup objectForKey:RIGHTSIDEPANEWIDTH_KEY] doubleValue]];
+        }
         if ([[[NSUserDefaults standardUserDefaults] dictionaryForKey:SKDefaultFullScreenPDFDisplaySettingsKey] count])
             [pdfView setDisplaySettingsAndRewind:savedNormalSetup];
     }
@@ -746,14 +783,16 @@ static inline void saveFullScreenToolbarOffset(NSWindow *window) {
 #pragma mark Presentation Notes Navigation
 
 - (NSView *)presentationNotesView {
-    if ([[self presentationNotesDocument] isEqual:[self document]])
+    NSDocument *notesDocument = [self presentationNotesDocument];
+    if (notesDocument == nil)
+        return nil;
+    else if ([notesDocument isEqual:[self document]])
         return [[presentationNotesAuxiliary previewController] pdfView];
     else
-        return [(SKMainDocument *)[self presentationNotesDocument] pdfView];
+        return [(SKMainDocument *)notesDocument pdfView];
 }
 
 - (void)addPresentationNotesNavigation {
-    [self removePresentationNotesNavigation];
     NSView *notesView = [self presentationNotesView];
     if (notesView) {
         NSTrackingArea *trackingArea = [[NSTrackingArea alloc] initWithRect:NSZeroRect options:NSTrackingMouseEnteredAndExited | NSTrackingActiveInActiveApp | NSTrackingInVisibleRect owner:self userInfo:nil];
@@ -763,17 +802,27 @@ static inline void saveFullScreenToolbarOffset(NSWindow *window) {
 }
 
 - (void)removePresentationNotesNavigation {
-    if ([presentationNotesAuxiliary trackingArea])
+    if ([presentationNotesAuxiliary trackingArea]) {
         [[self presentationNotesView] removeTrackingArea:[presentationNotesAuxiliary trackingArea]];
-    if ([presentationNotesAuxiliary button])
+        [presentationNotesAuxiliary setTrackingArea:nil];
+    }
+    if ([presentationNotesAuxiliary button]) {
         [[presentationNotesAuxiliary button] removeFromSuperview];
+        [presentationNotesAuxiliary setButton:nil];
+    }
+    if ([presentationNotesAuxiliary timerView]) {
+        [[presentationNotesAuxiliary timerView] removeFromSuperview];
+        [presentationNotesAuxiliary setTimerView:nil];
+    }
 }
 
 - (void)mouseEntered:(NSEvent *)event {
-    if ([event trackingArea] == [presentationNotesAuxiliary trackingArea]) {
+    if ([[event trackingArea] isEqual:[presentationNotesAuxiliary trackingArea]]) {
         NSView *notesView = [self presentationNotesView];
         NSButton *button = [presentationNotesAuxiliary button];
-        if ([presentationNotesAuxiliary button] == nil) {
+        SKTimerView *timerView = [presentationNotesAuxiliary timerView];
+        BOOL shouldAddTimer = [timerView superview] == nil;
+        if (button == nil) {
             button = [[NSButton alloc] initWithFrame:NSMakeRect(0.0, 0.0, 30.0, 50.0)];
             [button setButtonType:NSMomentaryChangeButton];
             [button setBordered:NO];
@@ -793,16 +842,32 @@ static inline void saveFullScreenToolbarOffset(NSWindow *window) {
             }]];
             [button setTarget:self];
             [button setAction:@selector(doGoToNextPage:)];
-            [button setAutoresizingMask:NSViewMinXMargin | NSViewMaxXMargin | NSViewMinYMargin | NSViewMaxYMargin];
+            [button setToolTip:NSLocalizedString(@"Next", @"Tool tip message")];
+            [button setTranslatesAutoresizingMaskIntoConstraints:NO];
             [[button cell] setAccessibilityLabel:NSLocalizedString(@"Next", @"")];
             [presentationNotesAuxiliary setButton:button];
         }
         [button setAlphaValue:0.0];
-        [button setFrame:SKRectFromCenterAndSize(SKCenterPoint([notesView frame]), [button frame].size)];
         [notesView addSubview:button positioned:NSWindowAbove relativeTo:nil];
+        [NSLayoutConstraint activateConstraints:@[
+            [[button centerXAnchor] constraintEqualToAnchor:[notesView centerXAnchor]],
+            [[notesView centerYAnchor] constraintEqualToAnchor:[button centerYAnchor]]]];
+        if (timerView == nil) {
+            timerView = [[SKTimerView alloc] init];
+            [presentationNotesAuxiliary setTimerView:timerView];
+        }
+        if (shouldAddTimer) {
+            [timerView setAlphaValue:0.0];
+            [notesView addSubview:timerView positioned:NSWindowAbove relativeTo:nil];
+            [NSLayoutConstraint activateConstraints:@[
+                [[timerView centerXAnchor] constraintEqualToAnchor:[notesView centerXAnchor]],
+                [[notesView bottomAnchor] constraintEqualToAnchor:[timerView bottomAnchor] constant:20.0]]];
+        }
         [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context){
             [[button animator] setAlphaValue:1.0];
-        } completionHandler:^{}];
+            if (shouldAddTimer)
+                [[timerView animator] setAlphaValue:1.0];
+        }];
         NSAccessibilityPostNotificationWithUserInfo(NSAccessibilityUnignoredAncestor(notesView), NSAccessibilityLayoutChangedNotification, [NSDictionary dictionaryWithObjectsAndKeys:NSAccessibilityUnignoredChildrenForOnlyChild(button), NSAccessibilityUIElementsKey, nil]);
     } else if ([[SKMainWindowController superclass] instancesRespondToSelector:_cmd]) {
         [super mouseEntered:event];
@@ -810,11 +875,16 @@ static inline void saveFullScreenToolbarOffset(NSWindow *window) {
 }
 
 - (void)mouseExited:(NSEvent *)event {
-    if ([event trackingArea] == [presentationNotesAuxiliary trackingArea] && [presentationNotesAuxiliary button]) {
+    if ([[event trackingArea] isEqual:[presentationNotesAuxiliary trackingArea]] && [presentationNotesAuxiliary button]) {
+        BOOL shouldRemoveTimer = [[presentationNotesAuxiliary timerView] showsTime] == NO;
         [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context){
             [[[presentationNotesAuxiliary button] animator] setAlphaValue:0.0];
+            if (shouldRemoveTimer)
+                [[[presentationNotesAuxiliary timerView] animator] setAlphaValue:0.0];
         } completionHandler:^{
             [[presentationNotesAuxiliary button] removeFromSuperview];
+            if (shouldRemoveTimer)
+                [[presentationNotesAuxiliary timerView] removeFromSuperview];
         }];
         NSAccessibilityPostNotificationWithUserInfo(NSAccessibilityUnignoredAncestor([self presentationNotesView]), NSAccessibilityLayoutChangedNotification, nil);
     } else if ([[SKMainWindowController superclass] instancesRespondToSelector:_cmd]) {

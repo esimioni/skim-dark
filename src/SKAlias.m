@@ -37,7 +37,9 @@
  */
 
 #import "SKAlias.h"
+#import "NSString_SKExtensions.h"
 
+#define NSURLFileIDKey @"_NSURLFileIDKey"
 
 @implementation SKAlias
 
@@ -134,34 +136,109 @@ static inline void disposeAliasHandle(AliasHandle aliasHandle) {
     return aliasHandle == nil && data != nil;
 }
 
-- (NSURL *)fileURLAllowingUI:(BOOL)allowUI {
-    // we could cache the fileURL, but it would break when moving the file while we run
-    NSURL *fileURL = nil;
-    BOOL shouldUpdate = NO;
-    if (aliasHandle) {
-        fileURL = fileURLFromAliasHandle(aliasHandle, allowUI ? 0 : kResolveAliasFileNoUI);
-        shouldUpdate = YES;
-    } else if (data) {
-        NSURLBookmarkResolutionOptions options = allowUI ? 0 : NSURLBookmarkResolutionWithoutUI | NSURLBookmarkResolutionWithoutMounting;
-        fileURL = [NSURL URLByResolvingBookmarkData:data options:options relativeToURL:nil bookmarkDataIsStale:&shouldUpdate error:NULL];
+- (id)resourceValueForKey:(NSURLResourceKey)key {
+    if (aliasHandle || data == nil)
+        return nil;
+    return [[NSURL resourceValuesForKeys:@[key] fromBookmarkData:data] objectForKey:key];
+}
+
+- (void)updateWithURL:(NSURL *)fileURL {
+    NSData *bmData = [fileURL bookmarkDataWithOptions:0 includingResourceValuesForKeys:nil relativeToURL:nil error:NULL];
+    if (bmData) {
+        if (aliasHandle)
+            disposeAliasHandle(aliasHandle);
+        data = bmData;
     }
-    if (shouldUpdate && fileURL) {
-        NSData *bmData = [fileURL bookmarkDataWithOptions:0 includingResourceValuesForKeys:nil relativeToURL:nil error:NULL];
-        if (bmData) {
-            if (aliasHandle)
-                disposeAliasHandle(aliasHandle);
-            data = bmData;
-        }
-    }
-    return fileURL;
 }
 
 - (NSURL *)fileURL {
-    return [self fileURLAllowingUI:YES];
+    NSURL *fileURL = nil;
+    BOOL shouldUpdate = NO;
+    if (aliasHandle) {
+        fileURL = fileURLFromAliasHandle(aliasHandle, 0);
+        shouldUpdate = YES;
+    } else if (data) {
+        fileURL = [NSURL URLByResolvingBookmarkData:data options:0 relativeToURL:nil bookmarkDataIsStale:&shouldUpdate error:NULL];
+    }
+    if (shouldUpdate && fileURL)
+        [self updateWithURL:fileURL];
+    return fileURL;
 }
 
 - (NSURL *)fileURLNoUI {
-    return [self fileURLAllowingUI:NO];
+    NSURL *fileURL = nil;
+    BOOL shouldUpdate = NO;
+    if (aliasHandle) {
+        fileURL = fileURLFromAliasHandle(aliasHandle, kResolveAliasFileNoUI);
+        shouldUpdate = YES;
+    } else if (data) {
+        NSString *path = [[self resourceValueForKey:NSURLPathKey] stringByStandardizingPath];
+        if (path) {
+            fileURL = [NSURL fileURLWithPath:path isDirectory:[[path pathExtension] isCaseInsensitiveEqual:@"pdfd"]];
+            if ([fileURL checkResourceIsReachableAndReturnError:NULL]) {
+                NSNumber *fileID = nil;
+                NSNumber *myFileID = [self resourceValueForKey:NSURLFileIDKey];
+                if (myFileID && [fileURL getResourceValue:&fileID forKey:NSURLFileIDKey error:NULL] && [fileID isEqual:myFileID] == NO)
+                    shouldUpdate = YES;
+            } else {
+                fileURL = nil;
+            }
+        }
+        if (fileURL == nil)
+            fileURL = [NSURL URLByResolvingBookmarkData:data options:NSURLBookmarkResolutionWithoutUI | NSURLBookmarkResolutionWithoutMounting relativeToURL:nil bookmarkDataIsStale:&shouldUpdate error:NULL];
+    }
+    if (shouldUpdate && fileURL)
+        [self updateWithURL:fileURL];
+    return fileURL;
+}
+
+- (BOOL)resolvesToFileURL:(NSURL *)fileURL {
+    NSURL *myFileURL = nil;
+    BOOL shouldUpdate = NO;
+    if (aliasHandle) {
+        myFileURL = fileURLFromAliasHandle(aliasHandle, kResolveAliasFileNoUI);
+        shouldUpdate = YES;
+    } else if (data) {
+        NSArray *keys = @[NSURLPathKey, NSURLFileIDKey, NSURLVolumeUUIDStringKey];
+        NSDictionary *rsrcValues = [fileURL resourceValuesForKeys:keys error:NULL];
+        NSDictionary *myRsrcValues = [NSURL resourceValuesForKeys:keys fromBookmarkData:data];
+        NSString *path = [[rsrcValues objectForKey:NSURLPathKey] stringByStandardizingPath];
+        NSString *myPath = [[myRsrcValues objectForKey:NSURLPathKey] stringByStandardizingPath];
+        if (path && myPath) {
+            NSNumber *fileID = [rsrcValues objectForKey:NSURLFileIDKey];
+            NSNumber *myFileID = [myRsrcValues objectForKey:NSURLFileIDKey];
+            if ([path isCaseInsensitiveEqual:myPath]) {
+                if (fileID && myFileID && [fileID isEqual:myFileID] == NO)
+                    [self updateWithURL:fileURL];
+                return YES;
+            }
+            myFileURL = [NSURL fileURLWithPath:myPath isDirectory:[[myPath pathExtension] isCaseInsensitiveEqual:@"pdfd"]];
+            if ([myFileURL checkResourceIsReachableAndReturnError:NULL]) {
+                if (fileID && myFileID && [fileID isEqual:myFileID] == NO)
+                    [self updateWithURL:myFileURL];
+                return NO;
+            }
+            if (fileID && myFileID) {
+                if ([fileID isEqual:myFileID] == NO)
+                    return NO;
+                NSString *volumeUUID = [rsrcValues objectForKey:NSURLVolumeUUIDStringKey];
+                NSString *myVolumeUUID = [myRsrcValues objectForKey:NSURLVolumeUUIDStringKey];
+                if (volumeUUID && myVolumeUUID) {
+                    if ([volumeUUID isEqualToString:myVolumeUUID] == NO)
+                        return NO;
+                    [self updateWithURL:fileURL];
+                    return YES;
+                }
+            }
+        }
+        NSURLBookmarkResolutionOptions options = NSURLBookmarkResolutionWithoutUI | NSURLBookmarkResolutionWithoutMounting;
+        myFileURL = [NSURL URLByResolvingBookmarkData:data options:options relativeToURL:nil bookmarkDataIsStale:&shouldUpdate error:NULL];
+    }
+    if (myFileURL == nil)
+        return NO;
+    if (shouldUpdate)
+        [self updateWithURL:myFileURL];
+    return [[myFileURL path] isCaseInsensitiveEqual:[fileURL path]];
 }
 
 @end

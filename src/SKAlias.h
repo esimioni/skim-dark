@@ -55,6 +55,11 @@ NS_ASSUME_NONNULL_BEGIN
 - (nullable instancetype)initWithURL:(NSURL *)fileURL;
 - (instancetype)init NS_UNAVAILABLE;
 
+// this is like [[self fileURLNoUI] isEqual:fileURL] but more efficient, assumes fileURL exists
+- (BOOL)resolvesToFileURL:(NSURL *)fileURL;
+
+- (nullable id)resourceValueForKey:(NSURLResourceKey)key;
+
 @end
 
 NS_ASSUME_NONNULL_END

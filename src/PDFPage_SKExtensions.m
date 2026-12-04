@@ -47,8 +47,6 @@
 #import "NSUserDefaults_SKExtensions.h"
 #import "SKMainWindowController.h"
 #import "PDFAnnotation_SKExtensions.h"
-#import "PDFAnnotationMarkup_SKExtensions.h"
-#import "PDFAnnotationInk_SKExtensions.h"
 #import "NSPointerArray_SKExtensions.h"
 #import "NSDocument_SKExtensions.h"
 #import "PDFDocument_SKExtensions.h"
@@ -715,7 +713,7 @@ static inline NSInteger distanceForAngle(NSInteger angle, NSRect bounds, NSRect 
                 [[NSScriptCommand currentCommand] setScriptErrorNumber:NSRequiredArgumentsMissingScriptError]; 
                 [[NSScriptCommand currentCommand] setScriptErrorString:@"New markup notes need a selection."];
             } else if (selection) {
-                annotation = [PDFAnnotation newSkimNoteWithSelection:selection forPage:self forType:type];
+                annotation = [PDFAnnotation newSkimNoteWithSelection:selection onPage:self forType:type];
                 if ([props objectForKey:SKPDFAnnotationScriptingTextContentsKey] == nil &&
                     [[NSUserDefaults standardUserDefaults] integerForKey:SKDisableUpdateContentsFromEnclosedTextKey] != 2)
                     [props setValue:[selection cleanedString] forKey:SKPDFAnnotationScriptingTextContentsKey];

@@ -53,6 +53,8 @@ enum {
 
 @property (nonatomic, readonly) unichar firstCharacter;
 
+@property (nonatomic, readonly, getter=isSyntheticClick) BOOL syntheticClick;
+
 @end
 
 NS_ASSUME_NONNULL_END

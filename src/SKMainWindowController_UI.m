@@ -105,9 +105,6 @@
 
 #define HEADER_IDENTIFIER @"header"
 
-#define SKLeftSidePaneWidthKey  @"SKLeftSidePaneWidth"
-#define SKRightSidePaneWidthKey @"SKRightSidePaneWidth"
-
 #define SNAPSHOT_HEIGHT 200.0
 
 #define EXTRA_ROW_HEIGHT 2.0
@@ -234,6 +231,13 @@
     }
 }
 
+- (void)windowDidBecomeKey:(NSNotification *)notification {
+    if ([self interactionMode] == SKPresentationMode && [[self window] firstResponder] != presentationView && [self window] == [presentationView window]) {
+        [[self window] makeFirstResponder:presentationView];
+    }
+}
+
+
 - (void)windowDidResignKey:(NSNotification *)notification {
     if ([self interactionMode] != SKPresentationMode) {
         [[SKImageToolTipWindow sharedToolTipWindow] orderOut:nil];
@@ -280,6 +284,16 @@
             [self allSnapshotsNeedUpdate];
         }
     }
+}
+
+- (BOOL)windowShouldClose:(NSWindow *)window {
+    if (mwcFlags.isSwitchingFullScreen)
+        return NO;
+    if ([self interactionMode] == SKPresentationMode)
+        return [self canExitPresentation];
+    if (mwcFlags.isEditingTable || [pdfView isEditing])
+        return [self commitEditing];
+    return YES;
 }
 
 - (void)windowWillClose:(NSNotification *)notification {
@@ -559,7 +573,7 @@
         
         rect.origin.y = NSMidY(rect) - 0.5 * SNAPSHOT_HEIGHT;
         rect.size.height = SNAPSHOT_HEIGHT;
-        [self showSnapshotAtPageNumber:row forRect:rect scaleFactor:[pdfView scaleFactor] autoFits:NO];
+        [[self makeSnapshot] displayPage:[[pdfView document] pageAtIndex:row] rect:rect scaleFactor:[pdfView scaleFactor] autoFits:NO];
         return YES;
     }
     return NO;
@@ -1721,8 +1735,8 @@
     [self showNote:annotation];
 }
 
-- (void)PDFView:(PDFView *)aPDFView showSnapshotAtPageNumber:(NSInteger)pageNum forRect:(NSRect)rect scaleFactor:(CGFloat)scaleFactor autoFits:(BOOL)autoFits {
-    [self showSnapshotAtPageNumber:pageNum forRect:rect scaleFactor:scaleFactor autoFits:autoFits];
+- (void)PDFView:(PDFView *)aPDFView showSnapshotAtPage:(PDFPage *)page forRect:(NSRect)rect scaleFactor:(CGFloat)scaleFactor autoFits:(BOOL)autoFits {
+    [[self makeSnapshot] displayPage:page rect:rect scaleFactor:scaleFactor autoFits:autoFits];
 }
 
 - (void)PDFView:(PDFView *)aPDFView didRotatePageAtIndex:(NSUInteger)idx by:(NSInteger)rotation {
@@ -1751,7 +1765,7 @@
         return [self interactionMode] != SKPresentationMode && [self hasOverview] == NO && [annotation isSkimNote] && [annotation isEditable];
     } else if (action == @selector(autoSizeNote:)) {
         PDFAnnotation *annotation = [pdfView currentAnnotation];
-        return [self interactionMode] != SKPresentationMode && [self hasOverview] == NO && [annotation isResizable] && ([annotation isText] || [annotation isNote] || (([[annotation type] isEqualToString:SKNCircleString] || [[annotation type] isEqualToString:SKNSquareString]) && [[pdfView currentSelection] hasCharacters]));
+        return [self interactionMode] != SKPresentationMode && [self hasOverview] == NO && [annotation isResizable] && ([annotation isText] || [annotation isNote] || ([annotation isShape] && [[pdfView currentSelection] hasCharacters]));
     } else if (action == @selector(alignLeft:) || action == @selector(alignRight:) || action == @selector(alignCenter:)) {
         PDFAnnotation *annotation = [pdfView currentAnnotation];
         return [self interactionMode] != SKPresentationMode && [self hasOverview] == NO && [annotation isSkimNote] && [annotation isEditable] && [annotation isText];
@@ -1840,11 +1854,18 @@
         return [self interactionMode] != SKPresentationMode && [[self pdfDocument] isLocked] == NO;
     } else if (action == @selector(cropAll:) || action == @selector(crop:) || action == @selector(autoCropAll:) || action == @selector(smartAutoCropAll:)) {
         return [self interactionMode] != SKPresentationMode && [[self pdfDocument] isLocked] == NO;
+    } else if (action == @selector(cropHalf:)) {
+        PDFPage *page = [pdfView selectToolPage] ?: [pdfView currentPage];
+        if (([page pageIndex] % 2))
+            [menuItem setTitle:NSLocalizedString(@"Crop Even Pages", @"Menu item title")];
+        else
+            [menuItem setTitle:NSLocalizedString(@"Crop Odd Pages", @"Menu item title")];
+        return [self interactionMode] != SKPresentationMode && [[self pdfDocument] isLocked] == NO && [[self pdfDocument] pageCount] > 1;
     } else if (action == @selector(resetCrop:)) {
         return mwcFlags.hasCropped && [self interactionMode] != SKPresentationMode && [[self pdfDocument] isLocked] == NO;
     } else if (action == @selector(autoSelectContent:)) {
         return [self interactionMode] != SKPresentationMode && [self hasOverview] == NO && [[self pdfDocument] isLocked] == NO && [pdfView toolMode] == SKToolModeSelect;
-    } else if (action == @selector(takeSnapshot:)) {
+    } else if (action == @selector(selectSnapshot:)) {
         return [[self pdfDocument] isLocked] == NO && [self hasOverview] == NO;
     } else if (action == @selector(toggleLeftSidePane:)) {
         if ([self leftSidePaneIsOpen])
@@ -2005,7 +2026,7 @@
     [self updateThumbnailSelectionHighlights];
     [self updateTocSelectionHighlights];
     
-    if (beforeMarkedPage.pageIndex != NSNotFound && [[pdfView currentPage] pageIndex] != markedPage.pageIndex)
+    if (beforeMarkedPage.pageIndex != NSNotFound && pageIndex != markedPage.pageIndex)
         beforeMarkedPage.pageIndex = NSNotFound;
     
     [self updateSubtitle];
@@ -2097,17 +2118,16 @@
     undoGroupOldPropertiesPerNote = nil;
 }
 
-- (void)splitViewDidResizeSubviewsDelayed {
-    NSSplitViewItem *item = [[splitViewController splitViewItems] firstObject];
-    CGFloat width = [item isCollapsed] ? 0.0 : NSWidth([[[item viewController] view] frame]);
-    [[NSUserDefaults standardUserDefaults] setFloat:width forKey:SKLeftSidePaneWidthKey];
-    item = [[splitViewController splitViewItems] lastObject];
-    width = [item isCollapsed] ? 0.0 : NSWidth([[[item viewController] view] frame]);
-    [[NSUserDefaults standardUserDefaults] setFloat:width forKey:SKRightSidePaneWidthKey];
+- (void)saveSidePaneWidths {
+    if ([self interactionMode] == SKNormalMode && mwcFlags.isSwitchingFullScreen == NO) {
+        [[NSUserDefaults standardUserDefaults] setFloat:[self leftSideWidth] forKey:SKLeftSidePaneWidthKey];
+        [[NSUserDefaults standardUserDefaults] setFloat:[self rightSideWidth] forKey:SKRightSidePaneWidthKey];
+    }
 }
 
-- (void)handleSplitViewDidResizeSubviewsNotification:(NSNotification *)notification {
-    [self performSelectorOnce:@selector(splitViewDidResizeSubviewsDelayed) afterDelay:0.0];
+- (void)handleSplitviewDidResizeSubviewsNotification:(NSNotification *)notification {
+    if ([self interactionMode] == SKNormalMode && mwcFlags.isSwitchingFullScreen == NO)
+        [self performSelectorOnce:@selector(saveSidePaneWidths) afterDelay:0.0];
 }
 
 #pragma mark Observer registration
@@ -2138,7 +2158,7 @@
                              name:SKPDFPageLabelsChangedNotification object:nil];
     // NSSplitView
     if ([[[self window] frameAutosaveName] length])
-        [nc addObserver:self selector:@selector(handleSplitViewDidResizeSubviewsNotification:)
+        [nc addObserver:self selector:@selector(handleSplitviewDidResizeSubviewsNotification:)
                    name:NSSplitViewDidResizeSubviewsNotification object:[splitViewController splitView]];
 }
 

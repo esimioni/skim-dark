@@ -43,17 +43,27 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+extern NSString * const SKPDFAnnotationBezierPathsKey;
+
 extern NSString * const SKPDFAnnotationScriptingColorKey;
 extern NSString * const SKPDFAnnotationScriptingModificationDateKey;
 extern NSString * const SKPDFAnnotationScriptingUserNameKey;
 extern NSString * const SKPDFAnnotationScriptingTextContentsKey;
 extern NSString * const SKPDFAnnotationScriptingInteriorColorKey;
+extern NSString * const SKPDFAnnotationScriptingFontColorKey;
+extern NSString * const SKPDFAnnotationScriptingAlignmentKey;
+extern NSString * const SKPDFAnnotationStartPointAsQDPointKey;
+extern NSString * const SKPDFAnnotationEndPointAsQDPointKey;
+extern NSString * const SKPDFAnnotationScriptingStartLineStyleKey;
+extern NSString * const SKPDFAnnotationScriptingEndLineStyleKey;
+extern NSString * const SKPDFAnnotationScriptingPointListsKey;
+extern NSString * const SKPDFAnnotationSelectionSpecifierKey;
 
 extern NSString * const SKPDFAnnotationBoundsOrderKey;
 
 extern NSPasteboardType const SKPasteboardTypeSkimNote;
 
-@class SKPDFView, SKNoteText;
+@class SKNoteText;
 
 @interface PDFAnnotation (SKExtensions) <NSPasteboardReading, NSPasteboardWriting>
 
@@ -63,7 +73,7 @@ extern NSPasteboardType const SKPasteboardTypeSkimNote;
 
 + (nullable PDFAnnotation *)newSkimNoteWithPaths:(NSArray<NSBezierPath *> *)paths;
 
-+ (nullable PDFAnnotation *)newSkimNoteWithSelection:(PDFSelection *)selection forPage:(PDFPage *)page forType:(NSString *)type;
++ (nullable PDFAnnotation *)newSkimNoteWithSelection:(PDFSelection *)selection onPage:(PDFPage *)page forType:(NSString *)type;
 
 + (NSDictionary<NSString *, id> *)normalizedSkimNoteProperties:(NSDictionary<NSString *, id> *)properties;
 
@@ -91,13 +101,13 @@ extern NSPasteboardType const SKPasteboardTypeSkimNote;
 
 @property (nonatomic, nullable, readonly) PDFSelection *selection;
 
-@property (nonatomic, nullable, strong) id objectValue;
+@property (nonatomic, nullable, copy) id objectValue;
 
 @property (nonatomic, readonly) SKNPDFWidgetType widgetType;
 
 @property (nonatomic, nullable, readonly) NSString *textString;
 
-@property (nonatomic, readonly) BOOL isMarkup, isNote, isText, isLine, isInk, isLink, isWidget;
+@property (nonatomic, readonly) BOOL isMarkup, isNote, isText, isShape, isLine, isInk, isLink, isWidget;
 @property (nonatomic, readonly) BOOL isResizable, isMovable, isEditable;
 @property (nonatomic, readonly) BOOL hasBorder, hasInteriorColor;
 @property (nonatomic, readonly) BOOL isConvertibleAnnotation;
@@ -112,7 +122,6 @@ extern NSPasteboardType const SKPasteboardTypeSkimNote;
 
 - (void)registerUserName;
 
-- (void)autoUpdateString;
 - (void)autoUpdateStringWithPage:(PDFPage *)page;
 
 @property (nonatomic, readonly) NSString *uniqueID;
@@ -128,7 +137,6 @@ extern NSPasteboardType const SKPasteboardTypeSkimNote;
 
 @property (nonatomic, readonly) NSSet *keysForValuesToObserveForUndo;
 
-@property (class, nonatomic, readonly) NSSet *customScriptingKeys;
 @property (nonatomic, readonly) NSScriptObjectSpecifier *objectSpecifier;
 @property (nonatomic, nullable, copy) NSColor *scriptingColor;
 @property (nonatomic, nullable, readonly) PDFPage *scriptingPage;
@@ -139,15 +147,15 @@ extern NSPasteboardType const SKPasteboardTypeSkimNote;
 @property (nonatomic, nullable, copy) id textContents;
 @property (nonatomic, nullable, readonly) id richText;
 @property (nonatomic, copy) NSData *boundsAsQDRect;
-@property (nonatomic, readonly) NSInteger scriptingAlignment;
-@property (nonatomic, nullable, readonly) NSString *fontName;
-@property (nonatomic, readonly) CGFloat fontSize;
-@property (nonatomic, nullable, readonly) NSColor *scriptingFontColor;
-@property (nonatomic, nullable, readonly) NSColor *scriptingInteriorColor;
-@property (nonatomic, nullable, readonly) NSData *startPointAsQDPoint;
-@property (nonatomic, nullable, readonly) NSData *endPointAsQDPoint;
-@property (nonatomic, readonly) PDFLineStyle scriptingStartLineStyle;
-@property (nonatomic, readonly) PDFLineStyle scriptingEndLineStyle;
+@property (nonatomic) NSInteger scriptingAlignment;
+@property (nonatomic, nullable) NSString *fontName;
+@property (nonatomic) CGFloat fontSize;
+@property (nonatomic, nullable) NSColor *scriptingFontColor;
+@property (nonatomic, nullable) NSColor *scriptingInteriorColor;
+@property (nonatomic, nullable) NSData *startPointAsQDPoint;
+@property (nonatomic, nullable) NSData *endPointAsQDPoint;
+@property (nonatomic) PDFLineStyle scriptingStartLineStyle;
+@property (nonatomic) PDFLineStyle scriptingEndLineStyle;
 @property (nonatomic, nullable, readonly) id selectionSpecifier;
 @property (nonatomic, nullable, readonly) NSArray<NSArray<NSData *> *> *scriptingPointLists;
 

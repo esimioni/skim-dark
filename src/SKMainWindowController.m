@@ -45,7 +45,6 @@
 #import "SKRightSideViewController.h"
 #import <Quartz/Quartz.h>
 #import "SKStringConstants.h"
-#import "NSGraphics_SKExtensions.h"
 #import "SKNoteWindowController.h"
 #import "SKInfoWindowController.h"
 #import "SKBookmarkController.h"
@@ -180,9 +179,6 @@ static char SKMainWindowContentLayoutObservationContext;
 static char SKMainWindowTransitionsObservationContext;
 
 static char SKMainWindowSplitViewItemObservationContext;
-
-#define SKLeftSidePaneWidthKey @"SKLeftSidePaneWidth"
-#define SKRightSidePaneWidthKey @"SKRightSidePaneWidth"
 
 #define SKCollapseTOCSublevelsKey @"SKCollapseTOCSublevels"
 
@@ -319,6 +315,10 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
     BOOL hasWindowSetup = [savedNormalSetup count] > 2;
     NSWindow *window = [self window];
     NSUserDefaults *sud = [NSUserDefaults standardUserDefaults];
+    BOOL leftCollapsed = NO, rightCollapsed = YES;
+    NSView *view;
+    NSNumber *width;
+    NSRect frame = [[window contentView] bounds];
     
     mwcFlags.needsCleanup = YES;
     
@@ -326,22 +326,44 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
     
     leftSideController = [[SKLeftSideViewController alloc] init];
     [leftSideController setMainController:self];
+    view = [leftSideController view];
+    width = [savedNormalSetup objectForKey:LEFTSIDEPANEWIDTH_KEY] ?: [sud objectForKey:SKLeftSidePaneWidthKey];
+    if (width == nil) {
+        frame.size.width -= NSWidth([view frame]) + 1.0;
+    } else if ([width doubleValue] > 0.0) {
+        NSSize size = [view frame].size;
+        size.width = MAX(MIN_SIDE_PANE_WIDTH, [width doubleValue]);
+        [view setFrameSize:size];
+        frame.size.width -= size.width + 1.0;
+    } else {
+        leftCollapsed = YES;
+    }
+    
     rightSideController = [[SKRightSideViewController alloc] init];
     [rightSideController setMainController:self];
+    view = [rightSideController view];
+    width = [savedNormalSetup objectForKey:RIGHTSIDEPANEWIDTH_KEY] ?: [sud objectForKey:SKRightSidePaneWidthKey];
+    if (width && [width doubleValue] > 0.0) {
+        NSSize size = [view frame].size;
+        size.width = MAX(MIN_SIDE_PANE_WIDTH, [width doubleValue]);
+        [view setFrameSize:size];
+        rightCollapsed = NO;
+        frame.size.width -= size.width + 1.0;
+    }
     
     splitViewController = [[NSSplitViewController alloc] init];
     
     NSSplitViewItem *item = [NSSplitViewItem sidebarWithViewController:leftSideController];
     [item setMinimumThickness:MIN_SIDE_PANE_WIDTH];
     [item setCanCollapse:YES];
-    [item setCollapsed:NO];
+    [item setCollapsed:leftCollapsed];
     [item setHoldingPriority:260.0];
     [item setSpringLoaded:NO];
     if (@available(macOS 11.0, *))
         [item setAllowsFullHeightLayout:NO];
     [splitViewController addSplitViewItem:item];
     NSViewController *viewController = [[NSViewController alloc] init];
-    centerContentView = [[NSView alloc] initWithFrame:NSInsetRect([[window contentView] bounds], 250.0, 0.0)];
+    centerContentView = [[NSView alloc] initWithFrame:frame];
     [viewController setView:centerContentView];
     item = [NSSplitViewItem splitViewItemWithViewController:viewController];
     [item setMinimumThickness:MIN_PDF_PANE_WIDTH];
@@ -350,13 +372,13 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
     item = [NSSplitViewItem splitViewItemWithViewController:rightSideController];
     [item setMinimumThickness:MIN_SIDE_PANE_WIDTH];
     [item setCanCollapse:YES];
-    [item setCollapsed:NO];
+    [item setCollapsed:rightCollapsed];
     [item setHoldingPriority:255.0];
     if ([item respondsToSelector:@selector(setRevealsOnEdgeHoverInFullscreen:)])
         [item setRevealsOnEdgeHoverInFullscreen:YES];
     [splitViewController addSplitViewItem:item];
     
-    NSView *view = [splitViewController view];
+    view = [splitViewController view];
     NSView *contentView = [window contentView];
     NSArray *constraints = @[[[view leadingAnchor] constraintEqualToAnchor:[contentView leadingAnchor]],
         [[contentView trailingAnchor] constraintEqualToAnchor:[view trailingAnchor]],
@@ -409,6 +431,10 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
         titleBarHeight = NSHeight([window frame]) - NSHeight([window contentLayoutRect]);
         [leftSideController setTopInset:titleBarHeight];
         [rightSideController setTopInset:titleBarHeight];
+        // temporarily force the contentInsets we will get, otherwise initial layout will use zero insets
+        NSScrollView *scrollView = [pdfView embeddedScrollView];
+        [scrollView setAutomaticallyAdjustsContentInsets:NO];
+        [scrollView setContentInsets:NSEdgeInsetsMake(titleBarHeight, 0.0, 0.0, 0.0)];
     }
     
     [self setWindowFrameAutosaveNameOrCascade:SKMainWindowFrameAutosaveName];
@@ -439,9 +465,6 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
     
     [pdfView setDelegate:self];
     
-    [self setLeftSideWidth:[savedNormalSetup objectForKey:LEFTSIDEPANEWIDTH_KEY] ?: [sud objectForKey:SKLeftSidePaneWidthKey]];
-    [self setRightSideWidth:[savedNormalSetup objectForKey:RIGHTSIDEPANEWIDTH_KEY] ?: [sud objectForKey:SKRightSidePaneWidthKey] ?: @0.0];
-    
     // this needs to be done before loading the PDFDocument
     [self resetThumbnailSizeIfNeeded];
     [self resetSnapshotSizeIfNeeded];
@@ -453,16 +476,30 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
     
     // Show/hide left side pane if necessary
     BOOL hasOutline = ([[pdfView document] outlineRoot] != nil);
-    if ([sud boolForKey:SKOpenContentsPaneOnlyForTOCKey])
+    if ([sud boolForKey:SKOpenContentsPaneOnlyForTOCKey] && hasOutline == leftCollapsed) {
         [[[splitViewController splitViewItems] firstObject] setCollapsed:hasOutline == NO];
+        [toolbarController leftSidePaneDidShowOrHide:hasOutline];
+    }
     if (hasOutline)
         [self setLeftSidePaneState:SKSidePaneStateOutline];
     else
         [leftSideController.button setEnabled:NO forSegment:SKSidePaneStateOutline];
     
+    // Show/hide right side pane if necessary
+    if ([sud boolForKey:SKOpenNotesPaneOnlyForNotesKey] && ([notes count] > 0) == rightCollapsed) {
+        [[[splitViewController splitViewItems] lastObject] setCollapsed:rightCollapsed == NO];
+        [toolbarController rightSidePaneDidShowOrHide:rightCollapsed];
+    }
+    
     // Due to a bug in Leopard we should only resize and swap in the PDFView after loading the PDFDocument
     
-    pdfSplitViewController  = [[NSSplitViewController alloc] init];
+    // Make sure we already get the correct size for the pdfView,
+    // so performFit: and going to a destination will calculate correctly
+    [[window contentView] layoutSubtreeIfNeeded];
+    
+    [pdfView setFrame:[centerContentView bounds]];
+    
+    pdfSplitViewController = [[NSSplitViewController alloc] init];
     
     viewController = [[NSViewController alloc] init];
     [viewController setView:pdfView];
@@ -473,6 +510,7 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
     [[pdfSplitViewController splitView] setVertical:NO];
     
     view = [pdfSplitViewController view];
+    [view setFrame:[centerContentView bounds]];
     constraints = @[[[view leadingAnchor] constraintEqualToAnchor:[centerContentView leadingAnchor]],
         [[centerContentView trailingAnchor] constraintEqualToAnchor:[view trailingAnchor]],
         [[view topAnchor] constraintEqualToAnchor:[centerContentView topAnchor]],
@@ -483,6 +521,10 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
     [centerContentView addSubview:view];
     [NSLayoutConstraint activateConstraints:constraints];
     
+    // revert to automatic contentInsets
+    if (mwcFlags.fullSizeContent)
+        [[pdfView embeddedScrollView] setAutomaticallyAdjustsContentInsets:YES];
+    
     if (hasWindowSetup == NO) {
         NSInteger windowSizeOption = [sud integerForKey:SKInitialWindowSizeOptionKey];
         
@@ -491,18 +533,16 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
             NSDictionary *initialSettings = [[self pdfDocument] initialSettings];
             if (initialSettings) {
                 [pdfView setDisplaySettings:initialSettings];
-                if ([initialSettings objectForKey:@"fitWindow"] && [[initialSettings objectForKey:@"fitWindow"] boolValue])
+                if ([[initialSettings objectForKey:@"fitWindow"] boolValue])
                     windowSizeOption = SKWindowOptionFit;
             }
         }
         
         // We can fit only after the PDF has been loaded
-        if (windowSizeOption == SKWindowOptionFit) {
-            [[window contentView] layoutSubtreeIfNeeded];
-            [self performFit:self];
-        } else if (windowSizeOption == SKWindowOptionMaximize) {
-            [window zoom:self];
-        }
+        if (windowSizeOption == SKWindowOptionMaximize)
+            [window zoom:nil];
+        else if (windowSizeOption == SKWindowOptionFit && [[pdfView document] isLocked] == NO)
+            [self performFit:nil];
     }
     
     // Go to page?
@@ -538,10 +578,10 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
     if (rememberSnapshots && recentDoc)
         snapshotSetups = mergedSnapshotSetups(snapshotSetups, [recentDoc snapshots]);
     if ([snapshotSetups count]) {
-        if ([[pdfView document] isLocked])
-            [savedNormalSetup setObject:snapshotSetups forKey:SNAPSHOTS_KEY];
-        else
+        if ([[pdfView document] isLocked] == NO)
             [self showSnapshotsWithSetups:snapshotSetups];
+        else if (rememberSnapshots && recentDoc)
+            [savedNormalSetup setObject:snapshotSetups forKey:SNAPSHOTS_KEY];
     }
     
     noteTypeSheetController = [[SKNoteTypeSheetController alloc] init];
@@ -555,12 +595,6 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
     
     [window recalculateKeyViewLoop];
     [window makeFirstResponder:pdfView];
-    
-    // initially autoScale does not take the content inset into account
-    if (mwcFlags.fullSizeContent && [pdfView autoScales] && ([pdfView extendedDisplayMode] & kPDFDisplaySinglePageContinuous) == 0) {
-        [pdfView setAutoScales:NO];
-        [pdfView setAutoScales:YES];
-    }
     
     // Update page states
     [self handlePageChangedNotification:nil];
@@ -596,8 +630,8 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
         
         BOOL applySidePaneWidths = ([self interactionMode] != SKFullScreenMode || [savedNormalSetup objectForKey:LEFTSIDEPANEWIDTH_KEY] == nil) && [setup objectForKey:LEFTSIDEPANEWIDTH_KEY];
         if (applySidePaneWidths) {
-            [self setLeftSideWidth:[setup objectForKey:LEFTSIDEPANEWIDTH_KEY]];
-            [self setRightSideWidth:[setup objectForKey:RIGHTSIDEPANEWIDTH_KEY]];
+            [self setLeftSideWidth:[[setup objectForKey:LEFTSIDEPANEWIDTH_KEY] doubleValue]];
+            [self setRightSideWidth:[[setup objectForKey:RIGHTSIDEPANEWIDTH_KEY] doubleValue]];
         }
         
         if ([[pdfView document] isLocked]) {
@@ -614,7 +648,7 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
         } else {
             if ([self interactionMode] != SKNormalMode) {
                 [savedNormalSetup addEntriesFromDictionary:setup];
-                [savedNormalSetup removeObjectsForKeys:@[CROPBOXES_KEY, SNAPSHOTS_KEY, PAGEINDEX_KEY, SCROLLPOINT_KEY, SKDocumentSetupBookmarkKey, SKDocumentSetupAliasKey, SKDocumentSetupTabsKey, LABEL_KEY]];
+                [savedNormalSetup removeObjectsForKeys:@[CROPBOXES_KEY, SNAPSHOTS_KEY, PAGEINDEX_KEY, SCROLLPOINT_KEY]];
                 if (applySidePaneWidths)
                     [savedNormalSetup removeObjectsForKeys:@[LEFTSIDEPANEWIDTH_KEY, RIGHTSIDEPANEWIDTH_KEY]];
             }
@@ -663,8 +697,8 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
         [setup setObject:NSStringFromRect([savedNormalWindow frame]) forKey:MAINWINDOWFRAME_KEY];
     else
         [setup setObject:NSStringFromRect([[self window] frame]) forKey:MAINWINDOWFRAME_KEY];
-    [setup setObject:[self leftSideWidth] forKey:LEFTSIDEPANEWIDTH_KEY];
-    [setup setObject:[self rightSideWidth] forKey:RIGHTSIDEPANEWIDTH_KEY];
+    [setup setObject:[NSNumber numberWithDouble:[self leftSideWidth]] forKey:LEFTSIDEPANEWIDTH_KEY];
+    [setup setObject:[NSNumber numberWithDouble:[self rightSideWidth]] forKey:RIGHTSIDEPANEWIDTH_KEY];
     setDestinationInSetup(dest, setup);
     if (cropBoxes)
         [setup setObject:cropBoxes forKey:CROPBOXES_KEY];
@@ -875,17 +909,16 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
     CGFloat minWidth = fmin(MAX_MIN_COLUMN_WIDTH, 7.0 + [ov indentationPerLevel] * [outlineRoot deepestLevel]);
     [[ov tableColumnWithIdentifier:LABEL_COLUMNID] setMinWidth:minWidth];
     
-    mwcFlags.updatingOutlineSelection = 1;
-    
     // If this is a reload following a TeX run and the user just killed the outline for some reason, we get a crash if the outlineView isn't reloaded, so no longer make it conditional on pdfOutline != nil
-    [ov reloadData];
     if (outlineRoot) {
+        mwcFlags.updatingOutlineSelection = 1;
+        [ov reloadData];
         NSInteger level = [[NSUserDefaults standardUserDefaults] boolForKey:SKCollapseTOCSublevelsKey] ? ([outlineRoot numberOfChildren] > 1) : -1;
         [self expandOutline:outlineRoot forExpansionState:info level:level];
         mwcFlags.updatingOutlineSelection = 0;
         [self updateTocSelectionHighlights];
     } else {
-        mwcFlags.updatingOutlineSelection = 0;
+        [ov reloadData];
     }
     
     // handle the case as above where the outline has disappeared in a reload situation
@@ -924,6 +957,18 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
     [[self snapshots] makeObjectsPerformSelector:@selector(updatePageLabel)];
     
     [self updatePageColumnWidthForTableViews:[[leftSideController tableViews] arrayByAddingObjectsFromArray:[rightSideController tableViews]]];
+}
+
+- (void)updateBackgroundColor {
+    NSColor *backgroundColor = nil;
+    if (interactionMode == SKNormalMode)
+        backgroundColor = [PDFView defaultBackgroundColor];
+    else if (interactionMode == SKFullScreenMode)
+        backgroundColor = [PDFView defaultFullScreenBackgroundColor];
+    if (backgroundColor) {
+        [pdfView setBackgroundColor:backgroundColor];
+        [secondaryPdfView setBackgroundColor:backgroundColor];
+    }
 }
 
 #pragma mark Notes and Widgets
@@ -1078,7 +1123,7 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
                 else if (pageIndex >= [pdfDoc pageCount])
                     pageIndex = [pdfDoc pageCount] - 1;
                 PDFPage *page = [pdfDoc pageAtIndex:pageIndex];
-                if (autoUpdate && [[annotation contents] length] == 0)
+                if (autoUpdate && [[annotation string] length] == 0)
                     [annotation autoUpdateStringWithPage:page];
                 [notesAndPagesToAdd addObject:@[annotation, page]];
             }
@@ -1228,10 +1273,15 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
             
             for (NSArray *annotationAndPage in notesAndPagesToAdd) {
                 PDFAnnotation *annotation = [annotationAndPage firstObject];
+                PDFPage *page = [annotationAndPage lastObject];
                 [annotation setShouldDisplay:shouldDisplay];
                 [annotation setShouldPrint:shouldDisplay];
                 // there is nothing to observe PDFDocument notifications at this point
-                [[annotationAndPage lastObject] addAnnotation:annotation];
+                [page addAnnotation:annotation];
+                if ([annotation popup]) {
+                    [page removeAnnotation:[annotation popup]];
+                    [annotation setPopup:nil];
+                }
                 [addedNotes addObject:annotation];
             }
             
@@ -1395,33 +1445,27 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
         return NO == [[[splitViewController splitViewItems] lastObject] isCollapsed];
 }
 
-- (NSNumber *)leftSideWidth {
+- (CGFloat)leftSideWidth {
     NSSplitViewItem *item = [[splitViewController splitViewItems] firstObject];
-    return [item isCollapsed] ? @0.0 : [NSNumber numberWithDouble:NSWidth([[[item viewController] view] frame])];
+    return [item isCollapsed] ? 0.0 : NSWidth([[[item viewController] view] frame]);
 }
 
-- (void)setLeftSideWidth:(NSNumber *)leftSideWidth {
-    if (leftSideWidth) {
-        CGFloat width = [leftSideWidth doubleValue];
-        [[[splitViewController splitViewItems] firstObject] setCollapsed:width <= 0.0];
-        if (width > 0.0)
-            [[splitViewController splitView] setPosition:width ofDividerAtIndex:0];
-    }
+- (void)setLeftSideWidth:(CGFloat)width {
+    [[[splitViewController splitViewItems] firstObject] setCollapsed:width <= 0.0];
+    if (width > 0.0)
+        [[splitViewController splitView] setPosition:width ofDividerAtIndex:0];
 }
 
-- (NSNumber *)rightSideWidth {
+- (CGFloat)rightSideWidth {
     NSSplitViewItem *item = [[splitViewController splitViewItems] lastObject];
-    return [item isCollapsed] ? @0.0 : [NSNumber numberWithDouble:NSWidth([[[item viewController] view] frame])];
+    return [item isCollapsed] ? 0.0 : NSWidth([[[item viewController] view] frame]);
 }
 
-- (void)setRightSideWidth:(NSNumber *)rightSideWidth {
-    if (rightSideWidth) {
-        CGFloat width = [rightSideWidth doubleValue];
-        [[[splitViewController splitViewItems] lastObject] setCollapsed:width <= 0.0];
-        if (width > 0.0) {
-            NSSplitView *sv = [splitViewController splitView];
-            [sv setPosition:[sv maxPossiblePositionOfDividerAtIndex:1] - [sv dividerThickness] - width ofDividerAtIndex:1];
-        }
+- (void)setRightSideWidth:(CGFloat)width {
+    [[[splitViewController splitViewItems] lastObject] setCollapsed:width <= 0.0];
+    if (width > 0.0) {
+        NSSplitView *sv = [splitViewController splitView];
+        [sv setPosition:[sv maxPossiblePositionOfDividerAtIndex:1] - [sv dividerThickness] - width ofDividerAtIndex:1];
     }
 }
 
@@ -2390,33 +2434,23 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
 
 #pragma mark Subwindows
 
-- (void)showSnapshotAtPageNumber:(NSInteger)pageNum forRect:(NSRect)rect scaleFactor:(CGFloat)scaleFactor autoFits:(BOOL)autoFits {
+- (SKSnapshotWindowController *)makeSnapshot {
     SKSnapshotWindowController *swc = [[SKSnapshotWindowController alloc] init];
     
     [swc setDelegate:self];
     
-    [swc setPdfDocument:[pdfView document]
-         goToPageNumber:pageNum
-                   rect:rect
-            scaleFactor:scaleFactor
-               autoFits:autoFits];
+    [swc loadPdfDocument:[pdfView document]];
     
     [swc setForceOnTop:[self interactionMode] == SKFullScreenMode];
     
     [[self document] addWindowController:swc];
+    
+    return swc;
 }
 
 - (void)showSnapshotsWithSetups:(NSArray *)setups {
     [setups enumerateObjectsUsingBlock:^(NSDictionary *setup, NSUInteger i, BOOL *stop){
-        SKSnapshotWindowController *swc = [[SKSnapshotWindowController alloc] init];
-        
-        [swc setDelegate:self];
-        
-        [swc setPdfDocument:[pdfView document] setup:setup];
-        
-        [swc setForceOnTop:[self interactionMode] == SKFullScreenMode];
-        
-        [[self document] addWindowController:swc];
+        [[self makeSnapshot] displaySetup:setup];
     }];
 }
 
@@ -2552,8 +2586,6 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
     NSUserDefaults *sud = [NSUserDefaults standardUserDefaults];
     for (NSString *key in @[SKBackgroundColorKey, SKFullScreenBackgroundColorKey,
                             SKDarkBackgroundColorKey, SKDarkFullScreenBackgroundColorKey,
-                            SKInvertColorsInDarkModeKey,
-                            SKInvertedColorsBackgroundWhiteKey, SKInvertedColorsTextBlackKey,
                             SKThumbnailSizeKey, SKSnapshotThumbnailSizeKey,
                             SKInterpolationQualityKey,
                             SKTableFontSizeKey])
@@ -2570,8 +2602,6 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
     NSUserDefaults *sud = [NSUserDefaults standardUserDefaults];
     for (NSString *key in @[SKBackgroundColorKey, SKFullScreenBackgroundColorKey,
                             SKDarkBackgroundColorKey, SKDarkFullScreenBackgroundColorKey,
-                            SKInvertColorsInDarkModeKey,
-                            SKInvertedColorsBackgroundWhiteKey, SKInvertedColorsTextBlackKey,
                             SKThumbnailSizeKey, SKSnapshotThumbnailSizeKey,
                             SKInterpolationQualityKey,
                             SKTableFontSizeKey]) {
@@ -2652,23 +2682,11 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
     if (context == &SKMainWindowDefaultsObservationContext) {
         
         // A default value that we are observing has changed
-        if ([keyPath isEqualToString:SKBackgroundColorKey] || [keyPath isEqualToString:SKDarkBackgroundColorKey] || [keyPath isEqualToString:SKInvertColorsInDarkModeKey] ||
-            [keyPath isEqualToString:SKInvertedColorsBackgroundWhiteKey] || [keyPath isEqualToString:SKInvertedColorsTextBlackKey]) {
-            NSColor *backgroundColor = nil;
-            if (interactionMode == SKNormalMode)
-                backgroundColor = [PDFView defaultBackgroundColor];
-            else if (interactionMode == SKFullScreenMode)
-                backgroundColor = [PDFView defaultFullScreenBackgroundColor];
-            if (backgroundColor) {
-                [pdfView setBackgroundColor:backgroundColor];
-                [secondaryPdfView setBackgroundColor:backgroundColor];
-            }
+        if ([keyPath isEqualToString:SKBackgroundColorKey] || [keyPath isEqualToString:SKDarkBackgroundColorKey]) {
+            [self updateBackgroundColor];
         } else if ([keyPath isEqualToString:SKFullScreenBackgroundColorKey] || [keyPath isEqualToString:SKDarkFullScreenBackgroundColorKey]) {
-            if ([self interactionMode] == SKFullScreenMode) {
-                NSColor *color = [PDFView defaultFullScreenBackgroundColor];
-                [pdfView setBackgroundColor:color];
-                [secondaryPdfView setBackgroundColor:color];
-            }
+            if ([self interactionMode] == SKFullScreenMode)
+                [self updateBackgroundColor];
         } else if ([keyPath isEqualToString:SKThumbnailSizeKey]) {
             [self resetThumbnailSizeIfNeeded];
             [leftSideController.thumbnailTableView noteHeightOfRowsChanged];
@@ -2676,8 +2694,9 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
             [self resetSnapshotSizeIfNeeded];
             [rightSideController.snapshotTableView noteHeightOfRowsChanged];
         } else if ([keyPath isEqualToString:SKInterpolationQualityKey]) {
-            [pdfView setInterpolationQuality:[[NSUserDefaults standardUserDefaults] integerForKey:SKInterpolationQualityKey]];
-            [secondaryPdfView setInterpolationQuality:[[NSUserDefaults standardUserDefaults] integerForKey:SKInterpolationQualityKey]];
+            PDFInterpolationQuality interpolation = [[NSUserDefaults standardUserDefaults] integerForKey:SKInterpolationQualityKey];
+            [pdfView setInterpolationQuality:interpolation];
+            [secondaryPdfView setInterpolationQuality:interpolation];
             [pdfView setNeedsDisplay:YES];
             [secondaryPdfView setNeedsDisplay:YES];
             [self allThumbnailsNeedUpdate];
@@ -2690,15 +2709,7 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
         
     } else if (context == &SKMainWindowAppObservationContext) {
         
-        NSColor *backgroundColor = nil;
-        if (interactionMode == SKNormalMode)
-            backgroundColor = [PDFView defaultBackgroundColor];
-        else if (interactionMode == SKFullScreenMode)
-            backgroundColor = [PDFView defaultFullScreenBackgroundColor];
-        if (backgroundColor) {
-            [pdfView setBackgroundColor:backgroundColor];
-            [secondaryPdfView setBackgroundColor:backgroundColor];
-        }
+        [self updateBackgroundColor];
         
     } else if (context == &SKMainWindowContentLayoutObservationContext) {
         
@@ -2829,6 +2840,14 @@ static NSArray *mergedSnapshotSetups(NSArray *setups1, NSArray *setups2);
             
             if ([note isSkimNote] == NO)
                 return;
+            
+            if ([keyPath isEqualToString:SKNPDFAnnotationStringKey] && ([note isText] || [note isMarkup])) {
+                PDFAnnotation *popup = [note popup];
+                if (popup) {
+                    [[note page] removeAnnotation:popup];
+                    [note setPopup:nil];
+                }
+            }
             
             if (mwcFlags.autoResizeNoteRows) {
                 if ([keyPath isEqualToString:SKNPDFAnnotationStringKey])

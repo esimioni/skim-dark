@@ -38,19 +38,32 @@
 
 /*!
     @header      
-    @abstract    An <code>PDFAnnotation</code> category to manage Skim notes.
-    @discussion  This header file provides API for an <code>PDFAnnotation</code> categories to convert Skim note dictionaries to <code>PDFAnnotations</code> and back.
+    @abstract    An <code>PDFAnnotation</code> category and an <code>PDFAnnotation</code> subclass to manage Skim notes.
+    @discussion  This header file provides API for an <code>PDFAnnotation</code> category and an <code>PDFAnnotation</code> subclass to convert Skim note dictionaries to <code>PDFAnnotations</code> and back.
 */
 #import <Foundation/Foundation.h>
 #import <PDFKit/PDFKit.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
+#ifndef PDFKIT_PLATFORM_IOS
+
+// Define this if you want Skim notes to be implemented by legacy PDFAnnotation subclasses
+//#define SKIMNOTES_USE_LEGACY_PDFANNOTATION_SUBCLASSES
+
 #ifndef PDFRect
 #define PDFRect NSRect
 #endif
+#ifndef PDFSize
+#define PDFSize NSSize
+#endif
 #ifndef PDFKitPlatformBezierPath
 #define PDFKitPlatformBezierPath NSBezierPath
+#endif
+#ifndef PDFKitPlatformImage
+#define PDFKitPlatformImage NSImage
+#endif
+
 #endif
 
 /*!
@@ -246,6 +259,24 @@ PDFKIT_EXTERN NSString * const SKNPDFAnnotationWidgetTypeKey;
 */
 PDFKIT_EXTERN NSString * const SKNPDFAnnotationFieldNameKey;
 
+/*!
+    @discussion  Global string for annotation text key.
+*/
+PDFKIT_EXTERN NSString * const SKNPDFAnnotationTextKey;
+/*!
+    @discussion  Global string for annotation image key.
+*/
+PDFKIT_EXTERN NSString * const SKNPDFAnnotationImageKey;
+/*!
+    @discussion  Global string for annotation drawsImage key.
+*/
+PDFKIT_EXTERN NSString * const SKNPDFAnnotationDrawsImageKey;
+
+/*!
+    @discussion  Default size of an anchored note.
+*/
+PDFKIT_EXTERN const PDFSize SKNPDFAnnotationNoteSize;
+
 /**
  @enum        SKNWidgetType
  @abstract    Type of widget annotations.
@@ -268,19 +299,9 @@ typedef NS_ENUM(NSInteger, SKNPDFWidgetType) {
 */
 @interface PDFAnnotation (SKNExtensions)
 
-#if !defined(PDFKIT_PLATFORM_IOS)
 /*!
-    @abstract   Initializes a new Skim note annotation.  This is the designated initializer for a Skim note on macOS.
-    @discussion This method can be implemented in subclasses to provide default properties for Skim notes.
-    @param      bounds The bounding box of the annotation, in page space.
-    @result     An initialized Skim note annotation instance, or <code>nil</code> if the object could not be initialized.
-*/
-- (nullable id)initSkimNoteWithBounds:(NSRect)bounds;
-#endif
-
-/*!
-    @abstract   Initializes a new Skim note annotation.  This is the designated initializer for a Skim noteon iOS.
-    @discussion On macOS this returns a subclasses initialized with <code>initSkimNoteWithBounds:</code>.
+    @abstract   Initializes a new Skim note annotation.  This is the designated initializer for a Skim noteon iOS, or on macOS when not using legacy <code>PDFAnnotation</code> classes.
+    @discussion On macOS when using legacsy <code>PDFAnnotation</code> classes, this returns a subclasses initialized with <code>initSkimNoteWithBounds:</code>.
     @param      bounds The bounding box of the annotation, in page space.
     @param      type The type of the note .
     @result     An initialized Skim note annotation instance, or <code>nil</code> if the object could not be initialized.
@@ -289,7 +310,7 @@ typedef NS_ENUM(NSInteger, SKNPDFWidgetType) {
 
 /*!
     @abstract   Initializes a new Skim note annotation with the given properties.
-    @discussion This method determines the proper subclass from the value for the <code>"type"</code> key in dict, initializes an instance using <code>initSkimNoteWithBounds:</code>, and sets the known properties from dict. Implementations in subclasses should call it on super and set their properties from dict if available.
+    @discussion This method may return a subclass determined from the value for the <code>"type"</code> key in dict, initializes an instance using the designated initializer for Skim notes, and sets the known properties from dict. Implementations in subclasses call it on super and set their properties from dict if available.
     @param      dict A dictionary with Skim notes properties, as returned from properties.  This is required to contain values for <code>"type"</code> and <code>"bounds"</code>.
     @result     An initialized Skim note annotation instance, or <code>nil</code> if the object could not be initialized.
 */
@@ -314,7 +335,7 @@ typedef NS_ENUM(NSInteger, SKNPDFWidgetType) {
     @discussion By default, this is just the same as the contents.  However for <code>SKNPDFAnnotationNote</code> the contents will contain both string and text.  Normally you set this by setting the <code>content</code> property.
     @result     A string representing the string value associated with the annotation.
 */
-@property (nonatomic, strong, nullable) NSString *string;
+@property (nonatomic, copy, nullable) NSString *string;
 
 /*!
     @abstract   Method to get the points from a path of an Ink Skim note.
@@ -332,15 +353,13 @@ typedef NS_ENUM(NSInteger, SKNPDFWidgetType) {
 */
 + (void)setPoints:(NSArray *)points ofSkimNotePath:(PDFKitPlatformBezierPath *)path;
 
-#if !defined(PDFKIT_PLATFORM_IOS)
 /*!
     @abstract   Method to add a point to a path, to be used to build the path for a Skim note.
     @param      point The point to add to the path.
     @param      path The bezier path to add the point to.
-    @discussion This method adds a cubic curve element to path to point.  It is used to build up paths for the Skim note from the points.  This method is only available on macOS.
+    @discussion This method adds a cubic curve element to path to point.  It is used to build up paths for the Skim note from the points.
 */
-+ (void)addPoint:(NSPoint)point toSkimNotesPath:(NSBezierPath *)path;
-#endif
++ (void)addPoint:(PDFPoint)point toSkimNotesPath:(PDFKitPlatformBezierPath *)path;
 
 @end
 
@@ -356,119 +375,81 @@ typedef NS_ENUM(NSInteger, SKNPDFWidgetType) {
 
 #pragma mark -
 
-#if !defined(PDFKIT_PLATFORM_IOS)
+#ifdef SKIMNOTES_USE_LEGACY_PDFANNOTATION_SUBCLASSES
 
+@interface PDFAnnotation (SKNLegacyExtensions)
 /*!
-    @abstract    Provides methods to translate between dictionary representations of Skim notes and <code>PDFAnnotation</code> objects.
-    @discussion  Implements <code>initSkimNotesWithProperties:</code> and properties to take care of the extra properties of a circle annotation.
+    @abstract   Initializes a new Skim note annotation.  This is the designated initializer for a Skim note on macOS when using legacy <code>PDFAnnotation</code> subclasses.
+    @discussion This method can be implemented in subclasses to provide default properties for Skim notes.
+    @param      bounds The bounding box of the annotation, in page space.
+    @result     An initialized Skim note annotation instance, or <code>nil</code> if the object could not be initialized.
 */
-@interface PDFAnnotationCircle (SKNExtensions)
+- (nullable id)initSkimNoteWithBounds:(NSRect)bounds;
 @end
 
-#pragma mark -
-
-/*!
-    @abstract    Provides methods to translate between dictionary representations of Skim notes and <code>PDFAnnotation</code> objects.
-    @discussion  Implements <code>initSkimNotesWithProperties:</code> and properties to take care of the extra properties of a square annotation.
-*/
-@interface PDFAnnotationSquare (SKNExtensions)
-@end
-
-#pragma mark -
-
-/*!
-    @abstract    Provides methods to translate between dictionary representations of Skim notes and <code>PDFAnnotation</code> objects.
-    @discussion  Implements <code>initSkimNotesWithProperties:</code> and properties to take care of the extra properties of a line annotation.
-*/
-@interface PDFAnnotationLine (SKNExtensions)
-@end
-
-#pragma mark -
-
-/*!
-    @abstract    Provides methods to translate between dictionary representations of Skim notes and <code>PDFAnnotation</code> objects.
-    @discussion  Implements <code>initSkimNotesWithProperties:</code> and properties to take care of the extra properties of a free text annotation.
-*/
-@interface PDFAnnotationFreeText (SKNExtensions)
-@end
-
-#pragma mark -
-
-/*!
-    @abstract    Provides methods to translate between dictionary representations of Skim notes and <code>PDFAnnotation</code> objects.
-    @discussion  Implements <code>initSkimNotesWithProperties:</code> and properties to take care of the extra properties of a markup annotation.
-*/
-@interface PDFAnnotationMarkup (SKNExtensions)
-@end
-
-/*!
-    @abstract    An informal protocol providing a method name for an optional method that may be implemented in a category.
-    @discussion  This defines an optional method that another <code>PDFAnnotationMarkup</code> category may implement to provide a default color.
-*/
-@interface PDFAnnotationMarkup (SKNOptional)
+@interface PDFAnnotationMarkup (SKNLegacyOptional)
 /*!
     @abstract   Optional method to implement to return the default color to use for markup initialized with properties that do not contain a color.
     @param      markupType The markup style for which to return the default color.
-    @discussion This optional method can be implemented in another category to provide a default color for Skim notes that have no color set in the properties dictionary.  This method is not implemented by default.
+    @discussion This optional method can be implemented when using legacy <code>PDFAnnotation</code> subclasses in a category to provide a default color for Skim notes that have no color set in the properties dictionary.  This method is not implemented by default.
     @result     The default color for an annotation with the passed in markup style.
 */
 + (NSColor *)defaultSkimNoteColorForMarkupType:(NSInteger)markupType;
 @end
 
-#pragma mark -
-
-/*!
-    @abstract    Provides methods to translate between dictionary representations of Skim notes and <code>PDFAnnotation</code> objects.
-    @discussion  Implements <code>initSkimNotesWithProperties:</code> and properties to take care of the extra properties of a text annotation.
-*/
-@interface PDFAnnotationText (SKNExtensions)
-@end
-
-#pragma mark -
-
-/*!
-    @abstract    Provides methods to translate between dictionary representations of Skim notes and <code>PDFAnnotation</code> objects.
-    @discussion  Implements <code>initSkimNotesWithProperties:</code> and properties to take care of the extra properties of a stamp annotation.
-*/
-@interface PDFAnnotationStamp (SKNExtensions)
-@end
-
-#pragma mark -
-
-/*!
-    @abstract    Provides methods to translate between dictionary representations of Skim notes and <code>PDFAnnotation</code> objects.
-    @discussion  Implements <code>initSkimNotesWithProperties:</code> and properties to take care of the extra properties of a text annotation.
-*/
-@interface PDFAnnotationInk (SKNExtensions)
-@end
-
-#pragma mark -
-
-/*!
-    @abstract    Provides methods to save data for a widget object.
-    @discussion  Implements <code>SkimNoteProperties</code> for a text widget annotation.
-*/
-@interface PDFAnnotationTextWidget (SKNExtensions)
-@end
-
-#pragma mark -
-
-/*!
-    @abstract    Provides methods to save data for a widget object.
-    @discussion  Implements <code>SkimNoteProperties</code> for a button widget annotation.
-*/
-@interface PDFAnnotationButtonWidget (SKNExtensions)
-@end
-
-#pragma mark -
-
-/*!
-    @abstract    Provides methods to save data for a widget object.
-    @discussion  Implements <code>SkimNoteProperties</code> for a choice widget annotation.
-*/
-@interface PDFAnnotationChoiceWidget (SKNExtensions)
-@end
-
 #endif
+
+#pragma mark -
+
+#ifdef SKIMNOTES_USE_LEGACY_PDFANNOTATION_SUBCLASSES
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+@interface SKNPDFAnnotationNote : PDFAnnotationText
+#pragma clang diagnostic pop
+#else
+/*!
+    @abstract    A concrete <code>PDFAnnotation</code> subclass representing a Skim anchored note.
+    @discussion  This is a <code>PDFAnnotation</code> subclass containing a separate short string value, a longer rich text property, and an image property.
+*/
+@interface SKNPDFAnnotationNote : PDFAnnotation
+#endif
+{
+    PDFKitPlatformImage *_image;
+    NSAttributedString *_text;
+#ifndef PDFKIT_PLATFORM_IOS
+#if !defined(MAC_OS_X_VERSION_10_12) || MAC_OS_X_VERSION_MIN_REQUIRED < MAC_OS_X_VERSION_10_12
+    NSString *_string;
+    BOOL _drawsImage;
+#endif
+    NSTextStorage *_textStorage;
+    NSArray *_texts;
+#endif
+}
+
+/*!
+    @abstract   The rich text of the annotation.
+    @discussion This is the longer rich text contents of the anchored note annotation.  Setting this updates the contents using <code>updateContents</code>.
+*/
+@property (nonatomic, copy, nullable) NSAttributedString *text;
+
+/*!
+    @abstract   The image of the annotation.
+    @discussion
+*/
+@property (nonatomic, strong, nullable) PDFKitPlatformImage *image;
+
+/*!
+    @abstract   Whether the annotation should draw the image rather than an icon.
+    @discussion
+*/
+@property (nonatomic) BOOL drawsImage;
+
+/*!
+    @abstract   Synchronizes the contents of the annotation with the string and text.
+    @discussion This sets the contents to the string value and the text appended, separated by a double space.
+*/
+- (void)updateContents;
+
+@end
 
 NS_ASSUME_NONNULL_END

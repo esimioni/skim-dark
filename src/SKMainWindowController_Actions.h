@@ -53,7 +53,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (IBAction)editNote:(nullable id)sender;
 - (IBAction)autoSizeNote:(nullable id)sender;
 - (IBAction)toggleHideNotes:(nullable id)sender;
-- (IBAction)takeSnapshot:(nullable id)sender;
+- (IBAction)selectSnapshot:(nullable id)sender;
 - (IBAction)changeDisplayTwoUp:(nullable id)sender;
 - (IBAction)changeDisplayContinuous:(nullable id)sender;
 - (IBAction)changeDisplayMode:(nullable id)sender;
@@ -86,6 +86,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (IBAction)rotateAllLeft:(nullable id)sender;
 - (IBAction)crop:(nullable id)sender;
 - (IBAction)cropAll:(nullable id)sender;
+- (IBAction)cropHalf:(nullable id)sender;
 - (IBAction)autoCropAll:(nullable id)sender;
 - (IBAction)smartAutoCropAll:(nullable id)sender;
 - (IBAction)resetCrop:(nullable id)sender;

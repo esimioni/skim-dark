@@ -66,15 +66,6 @@ extern CGRect SKPixelAlignedRect(CGRect rect, CGContextRef context);
 @class CIFilter;
 
 extern NSArray<CIFilter *> *SKColorEffectFilters(void);
-
-extern NSColor *SKPreInvertedColor(NSColor *color);
-
-extern NSString * const SKInvertedColorsBackgroundWhiteKey;
-extern NSString * const SKInvertedColorsTextBlackKey;
-
-// The colors an originally white page background and originally black content
-// are mapped to, from the preferences or the built in defaults.
-extern NSColor *SKInvertedColorsBackgroundColor(void);
-extern NSColor *SKInvertedColorsTextColor(void);
+extern NSArray<CIFilter *> *SKInvertedColorEffectFilters(void);
 
 NS_ASSUME_NONNULL_END

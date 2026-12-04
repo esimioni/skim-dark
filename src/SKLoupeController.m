@@ -57,7 +57,7 @@
 #define SKLargeMagnificationHeightKey @"SKLargeMagnificationHeight"
 
 @interface SKLoupeController ()
-+ (NSWindow *)makeWindowForView:(NSView *)pdfView;
++ (NSWindow *)makeWindowForView:(NSView *)pdfView layer:(CALayer **)layerp backgroundView:(NSBox **)viewp;
 - (void)handlePDFContentViewFrameChangedNotification:(NSNotification *)notification;
 @end
 
@@ -66,14 +66,19 @@
 @synthesize magnification, level;
 
 - (instancetype)initWithPDFView:(PDFView *)aPdfView {
-    NSWindow *window = [[self class] makeWindowForView:aPdfView];
+    CALayer *aLayer = nil;
+    NSBox *bgView = nil;
+    NSWindow *window = [[self class] makeWindowForView:aPdfView layer:&aLayer backgroundView:&bgView];
     self = [super initWithWindow:window];
     if (self) {
         pdfView = aPdfView;
         magnification = 0.0;
         level = 0;
-        layer = [[window contentView] layer];
+        layer = aLayer;
         [layer setDelegate:self];
+        backgroundView = bgView;
+        if (@available(macOS 10.14, *))
+            filterBackground = [[[[[pdfView embeddedScrollView] subviews] firstObject] className] containsString:@"Background"];
         [self updateColorFilters];
         [[NSNotificationCenter defaultCenter] addObserver:self
             selector:@selector(handlePDFContentViewFrameChangedNotification:)
@@ -86,23 +91,47 @@
     [layer setDelegate:nil];
 }
 
-+ (NSWindow *)makeWindowForView:(NSView *)pdfView {
++ (NSWindow *)makeWindowForView:(NSView *)pdfView layer:(CALayer **)layerp backgroundView:(NSBox **)viewp {
+    NSWindow *window = [[SKAnimatedBorderlessWindow alloc] initWithContentRect:[[pdfView window] convertRectToScreen:[pdfView convertRect:[pdfView bounds] toView:nil]]];
+    NSView *contentView = [window contentView];
+    [contentView setWantsLayer:YES];
+    [[contentView layer] setCornerRadius:LOUPE_RADIUS];
+    [[contentView layer] setMasksToBounds:YES];
+    NSBox *bgView = [[NSBox alloc] initWithFrame:[pdfView bounds]];
+    [bgView setBoxType:NSBoxCustom];
+    [bgView setContentViewMargins:NSZeroSize];
+    [bgView setTitlePosition:NSNoTitle];
+    [bgView setBorderWidth:0.0];
+    [bgView setFillColor:[NSColor whiteColor]];
+    [bgView setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+    NSBox *bgView2 = [[NSBox alloc] initWithFrame:[pdfView bounds]];
+    [bgView2 setBoxType:NSBoxCustom];
+    [bgView2 setContentViewMargins:NSZeroSize];
+    [bgView2 setTitlePosition:NSNoTitle];
+    [bgView2 setBorderWidth:0.0];
+    [bgView setContentView:bgView2];
+    [contentView addSubview:bgView];
     CALayer *layer = [[CALayer alloc] init];
-    [layer setCornerRadius:LOUPE_RADIUS];
     [layer setMasksToBounds:YES];
     [layer setActions:@{@"contents":[NSNull null]}];
     [layer setFrame:NSRectToCGRect([pdfView bounds])];
-    if (@available(macOS 10.14, *)) {} else {
+    NSView *loupeView = [[NSView alloc] initWithFrame:[pdfView bounds]];
+    [loupeView setLayer:layer];
+    [loupeView setWantsLayer:YES];
+    if (@available(macOS 10.14, *)) {
+        [loupeView setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+        [contentView addSubview:loupeView];
+    } else {
+        [layer setCornerRadius:LOUPE_RADIUS];
         CGColorRef borderColor = CGColorCreateGenericGray(LOUPE_BORDER_GRAY, 1.0);
         [layer setBorderColor:borderColor];
         [layer setBorderWidth:LOUPE_BORDER_WIDTH];
         CGColorRelease(borderColor);
+        [bgView2 setContentView:loupeView];
     }
-    
-    NSWindow *window = [[SKAnimatedBorderlessWindow alloc] initWithContentRect:[[pdfView window] convertRectToScreen:[pdfView convertRect:[pdfView bounds] toView:nil]]];
-    [[window contentView] setLayer:layer];
-    [[window contentView] setWantsLayer:YES];
     [window setHasShadow:YES];
+    *viewp = bgView;
+    *layerp = layer;
     return window;
 }
 
@@ -111,66 +140,17 @@
 }
 
 - (void)updateBackgroundColor {
-    if (@available(macOS 10.14, *)) {
-        NSWindow *window = [self window];
-        BOOL hasBackgroundView = NO;
-        NSView *loupeView = [window contentView];
-        if ([[loupeView subviews] count] > 0) {
-            hasBackgroundView = YES;
-            loupeView = [[loupeView subviews] firstObject];
-        }
-        NSColor *bgColor = [pdfView backgroundColor];
-        NSVisualEffectMaterial material = 0;
-        if ([bgColor isEqual:[NSColor windowBackgroundColor]])
-            material = NSVisualEffectMaterialWindowBackground;
-        else if ([bgColor isEqual:[NSColor controlBackgroundColor]] || [bgColor isEqual:[NSColor textBackgroundColor]])
-            material = NSVisualEffectMaterialContentBackground;
-        else if ([bgColor isEqual:[NSColor underPageBackgroundColor]])
-            material = NSVisualEffectMaterialUnderPageBackground;
-        if (material == 0) {
-            __block CGColorRef cgColor = NULL;
-            SKRunWithAppearance([pdfView embeddedScrollView], ^{
-                if ([bgColor alphaComponent] < 1.0)
-                    cgColor = [[[NSColor whiteColor] blendedColorWithFraction:[bgColor alphaComponent] ofColor:[bgColor colorWithAlphaComponent:1.0]] CGColor];
-                if (cgColor == NULL)
-                    cgColor = [bgColor CGColor] ?: CGColorGetConstantColor(kCGColorBlack);
-            });
-            [layer setBackgroundColor:cgColor];
-            if (hasBackgroundView) {
-                [window setContentView:loupeView];
-                [loupeView setContentFilters:SKColorEffectFilters()];
-            }
-        } else if (hasBackgroundView) {
-            [(NSVisualEffectView *)[window contentView] setMaterial:material];
-        } else {
-            NSVisualEffectView *view = [[NSVisualEffectView alloc] init];
-            [view setMaterial:material];
-            [view setState:NSVisualEffectStateActive];
-            [loupeView setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
-            [window setContentView:view];
-            [view addSubview:loupeView];
-            [view setContentFilters:SKColorEffectFilters()];
-            [loupeView setContentFilters:@[]];
-            if (NSIsEmptyRect([view bounds]) == NO)
-                [view setMaskImage:[NSImage maskImageWithSize:[view bounds].size cornerRadius:LOUPE_RADIUS]];
-            [layer setBackgroundColor:NULL];
-        }
-    } else {
-        NSColor *bgColor = [pdfView backgroundColor];
-        if ([bgColor alphaComponent] < 1.0)
-            bgColor = [[NSColor whiteColor] blendedColorWithFraction:[bgColor alphaComponent] ofColor:[bgColor colorWithAlphaComponent:1.0]] ?: bgColor;
-        [layer setBackgroundColor:[bgColor CGColor]];
-    }
+    [(NSBox *)[backgroundView contentView] setFillColor:[pdfView backgroundColor]];
 }
 
 - (void)updateColorFilters {
     NSWindow *window = [self window];
     [[window contentView] setContentFilters:SKColorEffectFilters()];
     if (@available(macOS 10.14, *)) {
-        if ([[NSUserDefaults standardUserDefaults] boolForKey:SKInvertColorsInDarkModeKey])
-            [window setAppearance:[NSAppearance appearanceNamed:NSAppearanceNameAqua]];
+        if (filterBackground)
+            [backgroundView setContentFilters:SKInvertedColorEffectFilters()];
         else
-            [window setAppearance:nil];
+            [window setAppearance:[[pdfView embeddedScrollView] appearance]];
     }
     [self updateBackgroundColor];
 }
@@ -196,13 +176,7 @@
         }
         
         NSWindow *window = [self window];
-        NSView *loupeView = [window contentView];
-        if (@available(macOS 10.14, *))
-            loupeView = [[loupeView subviews] firstObject] ?: loupeView;
-        BOOL needsMask = loupeView != [window contentView] && NSEqualSizes([window frame].size, magRect.size) == NO;
         [window setFrame:magRect display:YES];
-        if (needsMask)
-            [(NSVisualEffectView *)[window contentView] setMaskImage:[NSImage maskImageWithSize:[window frame].size cornerRadius:LOUPE_RADIUS]];
         [layer setNeedsDisplay];
         if ([window parentWindow] == nil) {
             [NSCursor hide];

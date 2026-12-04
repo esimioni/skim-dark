@@ -41,7 +41,6 @@
 #import "NSFileManager_SKNExtensions.h"
 #import "PDFDocument_SKNExtensions.h"
 #import "PDFAnnotation_SKNExtensions.h"
-#import "SKNPDFAnnotationNote.h"
 
 #define SKNAppKitVersionNumber11_0 2022
 
@@ -65,7 +64,7 @@ static char *usageStr = "Usage:\n"
                         " skimpdf merge [-s|-n] [-p|-a] IN_PDF_FILE_1 IN_PDF_FILE_2 [OUT_PDF_FILE]\n"
                         " skimpdf extract [-s|-n] [-p|-a] IN_PDF_FILE [OUT_PDF_FILE] [-range START [LENGTH] | -page PAGE1... | -odd | -even]\n"
                         " skimpdf help [VERB]\n skimpdf version";
-static char *versionStr = "SkimPDF command-line client, version 1.4.4";
+static char *versionStr = "SkimPDF command-line client, version 1.4.7";
 
 static char *embedHelpStr = "skimpdf embed: embed Skim notes in a PDF\n"
                             "Usage: skimpdf embed IN_PDF_FILE [OUT_PDF_FILE]\n\n"
@@ -379,41 +378,32 @@ int main (int argc, const char * argv[]) {
                     for (PDFAnnotation *annotation in annotations) {
                         if ([convertibleTypes containsObject:[annotation type]]) {
                             NSDictionary *note = [annotation SkimNoteProperties];
-                            if ([[annotation type] isEqualToString:SKNTextString]) {
+                            if ([[annotation type] isEqualToString:SKNTextString] || [[annotation type] isEqualToString:SKNStampString]) {
                                 NSMutableDictionary *mutableNote = [note mutableCopy];
-                                NSRect bounds = NSRectFromString([note objectForKey:SKNPDFAnnotationBoundsKey]);
-                                NSString *contents = [note objectForKey:SKNPDFAnnotationContentsKey];
-                                [mutableNote setObject:SKNNoteString forKey:SKNPDFAnnotationTypeKey];
-                                bounds.origin.y = NSMaxY(bounds) - SKNPDFAnnotationNoteSize.height;
-                                bounds.size = SKNPDFAnnotationNoteSize;
-                                [mutableNote setObject:NSStringFromRect(bounds) forKey:SKNPDFAnnotationBoundsKey];
-                                if (contents) {
-                                    NSRange r = [contents rangeOfString:@"  "];
-                                    NSRange r1 = [contents rangeOfString:@"\n"];
-                                    if (r1.location < r.location)
-                                        r = r1;
-                                    if (NSMaxRange(r) < [contents length]) {
-                                        NSAttributedString *attrString = [[NSAttributedString alloc] initWithString:[contents substringFromIndex:NSMaxRange(r)]];
-                                        [mutableNote setObject:attrString forKey:SKNPDFAnnotationTextKey];
-                                        [mutableNote setObject:[contents substringToIndex:r.location] forKey:SKNPDFAnnotationContentsKey];
+                                if ([note objectForKey:SKNPDFAnnotationTextKey] == nil) {
+                                    NSString *contents = [note objectForKey:SKNPDFAnnotationContentsKey];
+                                    if (contents) {
+                                        NSRange r = [contents rangeOfString:@"  "];
+                                        NSRange r1 = [contents rangeOfString:@"\n"];
+                                        if (r1.location < r.location)
+                                            r = r1;
+                                        if (NSMaxRange(r) < [contents length]) {
+                                            NSAttributedString *attrString = [[NSAttributedString alloc] initWithString:[contents substringFromIndex:NSMaxRange(r)]];
+                                            [mutableNote setObject:attrString forKey:SKNPDFAnnotationTextKey];
+                                            [mutableNote setObject:[contents substringToIndex:r.location] forKey:SKNPDFAnnotationContentsKey];
+                                        }
                                     }
                                 }
-                                note = mutableNote;
-                            } else if ([[annotation type] isEqualToString:SKNStampString]) {
-                                NSMutableDictionary *mutableNote = [note mutableCopy];
-                                NSString *contents = [note objectForKey:SKNPDFAnnotationContentsKey];
                                 [mutableNote setObject:SKNNoteString forKey:SKNPDFAnnotationTypeKey];
-                                [mutableNote setObject:[NSNumber numberWithBool:YES] forKey:SKNPDFAnnotationDrawsImageKey];
-                                if (contents) {
-                                    NSRange r = [contents rangeOfString:@"  "];
-                                    NSRange r1 = [contents rangeOfString:@"\n"];
-                                    if (r1.location < r.location)
-                                        r = r1;
-                                    if (NSMaxRange(r) < [contents length]) {
-                                        NSAttributedString *attrString = [[NSAttributedString alloc] initWithString:[contents substringFromIndex:NSMaxRange(r)]];
-                                        [mutableNote setObject:attrString forKey:SKNPDFAnnotationTextKey];
-                                        [mutableNote setObject:[contents substringToIndex:r.location] forKey:SKNPDFAnnotationContentsKey];
+                                if ([[annotation type] isEqualToString:SKNTextString]) {
+                                    NSRect bounds = NSRectFromString([note objectForKey:SKNPDFAnnotationBoundsKey]);
+                                    if (NSEqualSizes(bounds.size, SKNPDFAnnotationNoteSize) == NO) {
+                                        bounds.origin.y = NSMaxY(bounds) - SKNPDFAnnotationNoteSize.height;
+                                        bounds.size = SKNPDFAnnotationNoteSize;
+                                        [mutableNote setObject:NSStringFromRect(bounds) forKey:SKNPDFAnnotationBoundsKey];
                                     }
+                                } else {
+                                    [mutableNote setObject:[NSNumber numberWithBool:YES] forKey:SKNPDFAnnotationDrawsImageKey];
                                 }
                                 note = mutableNote;
                             }

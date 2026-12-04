@@ -323,11 +323,17 @@ static inline NSInteger angleForDirection(NSLocaleLanguageDirection direction, B
 - (NSArray *)detectedWidgets { return nil; }
 
 - (void)addAnnotation:(PDFAnnotation *)annotation toPage:(PDFPage *)page {
-    PDFAnnotation *popup = [annotation popup];
     NSDictionary *userInfo = @{SKPDFDocumentAnnotationKey:annotation, SKPDFDocumentPageKey:page};
     [page addAnnotation:annotation];
-    if (popup && [[page annotations] containsObject:popup] == NO)
-        [page addAnnotation:popup];
+    PDFAnnotation *popup = [annotation popup];
+    if (popup) {
+        if ([annotation isSkimNote]) {
+            [page removeAnnotation:popup];
+            [annotation setPopup:nil];
+        } else if ([[page annotations] containsObject:popup] == NO) {
+            [page addAnnotation:popup];
+        }
+    }
     [[NSNotificationCenter defaultCenter] postNotificationName:SKPDFDocumentDidAddAnnotationNotification object:self userInfo:userInfo];
 }
 

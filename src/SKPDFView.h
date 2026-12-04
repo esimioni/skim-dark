@@ -122,7 +122,7 @@ enum {
 - (void)PDFViewDidBeginEditing:(PDFView *)pdfView;
 - (void)PDFViewDidEndEditing:(PDFView *)pdfView;
 - (void)PDFView:(PDFView *)pdfView editAnnotation:(PDFAnnotation *)annotation;
-- (void)PDFView:(PDFView *)pdfView showSnapshotAtPageNumber:(NSInteger)pageNum forRect:(NSRect)rect scaleFactor:(CGFloat)scaleFactor autoFits:(BOOL)autoFits;
+- (void)PDFView:(PDFView *)pdfView showSnapshotAtPage:(PDFPage *)page forRect:(NSRect)rect scaleFactor:(CGFloat)scaleFactor autoFits:(BOOL)autoFits;
 - (void)PDFViewPerformHideFind:(PDFView *)pdfView;
 - (BOOL)PDFView:(PDFView *)pdfView performAction:(PDFAction *)action;
 - (void)PDFView:(PDFView *)pdfView didRotatePageAtIndex:(NSUInteger)idx by:(NSInteger)rotation;
@@ -220,7 +220,6 @@ enum {
 
 - (void)addAnnotationsForSelections:(nullable id)sender;
 - (void)addAnnotationWithType:(SKNoteType)annotationType;
-- (BOOL)addSignatureNoteWithImage:(NSImage *)image;
 - (void)removeCurrentAnnotation:(nullable id)sender;
 - (void)removeThisAnnotation:(nullable id)sender;
 
@@ -237,7 +236,7 @@ enum {
 - (void)displayLineAtPoint:(NSPoint)point inPageAtIndex:(NSUInteger)pageIndex select:(BOOL)select showReadingBar:(BOOL)showBar;
 - (void)zoomToRect:(NSRect)rect onPage:(PDFPage *)page;
 
-- (void)takeSnapshot:(nullable id)sender;
+- (void)selectSnapshot:(nullable id)sender;
 
 - (void)resetPDFToolTipRects;
 - (void)removePDFToolTipRects;

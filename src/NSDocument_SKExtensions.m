@@ -41,7 +41,6 @@
 #import "SKTemplateParser.h"
 #import "NSFileManager_SKExtensions.h"
 #import "SKDocumentController.h"
-#import "SKAlias.h"
 #import "SKInfoWindowController.h"
 #import "SKFDFParser.h"
 #import "PDFAnnotation_SKExtensions.h"
@@ -105,7 +104,8 @@ NSNotificationName const SKDocumentFileURLDidChangeNotification = @"SKDocumentFi
 #pragma mark Document Setup
 
 - (void)saveRecentDocumentInfo {
-    if ([[SKBookmarkController sharedBookmarkController] addRecentDocumentForURL:[self fileURL] pageIndex:NSNotFound snapshots:nil])
+    NSURL *fileURL = [self fileURL];
+    if ([fileURL checkResourceIsReachableAndReturnError:NULL] && [[SKBookmarkController sharedBookmarkController] addRecentDocumentForURL:fileURL pageIndex:NSNotFound snapshots:nil])
         [self setRecentInfoNeedsUpdate:NO];
 }
 
@@ -126,13 +126,12 @@ NSNotificationName const SKDocumentFileURLDidChangeNotification = @"SKDocumentFi
 - (NSDictionary *)currentDocumentSetup {
     NSMutableDictionary *setup = [NSMutableDictionary dictionary];
     NSURL *fileURL = [self fileURL];
+    NSData *data = [fileURL bookmarkDataWithOptions:0 includingResourceValuesForKeys:nil relativeToURL:nil error:NULL];
     
-    if (fileURL) {
-        SKAlias *alias = [[SKAlias alloc] initWithURL:fileURL];
-        NSData *data = [alias data];
-        if (data)
-            [setup setObject:data forKey:[alias isBookmark] ? SKDocumentSetupBookmarkKey : SKDocumentSetupAliasKey];
-    }
+    if (data)
+        [setup setObject:data forKey:SKDocumentSetupBookmarkKey];
+    else
+        [setup setObject:[self displayName] forKey:@"label"];
     
     NSWindow *window = [self primaryWindow];
     if (window) {
@@ -320,7 +319,7 @@ enum { SKAddBookmarkTypeBookmark, SKAddBookmarkTypeSetup, SKAddBookmarkTypeSessi
     [string appendString:@">>\nendobj\n"];
     [string appendString:@"trailer\n<<"];
     [string appendFDFName:SKFDFRootKey];
-    [string appendFormat:@" %ld 0 R", (long)i];
+    [string appendFormat:@" %ld 0 R ", (long)i];
     [string appendString:@">>\n"];
     [string appendString:@"%%EOF\n"];
     return [string dataUsingEncoding:NSISOLatin1StringEncoding];

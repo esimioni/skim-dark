@@ -64,7 +64,7 @@ static inline CGFloat SKSquaredDistanceFromPointToRect(NSPoint point, NSRect rec
     NSScreen *screen = nil;
     CGFloat distanceSquared = CGFLOAT_MAX;
     
-    for (NSScreen *aScreen in [NSScreen screens]) {
+    for (NSScreen *aScreen in [self screens]) {
         NSRect frame = [aScreen frame];
         
         if (NSPointInRect(point, frame))
@@ -80,58 +80,23 @@ static inline CGFloat SKSquaredDistanceFromPointToRect(NSPoint point, NSRect rec
     return screen;
 }
 
-+ (BOOL)screenForWindowHasMenuBar:(NSWindow *)window {
-    if ([self screensHaveSeparateSpaces])
+- (BOOL)hasMenuBar {
+    if ([NSScreen screensHaveSeparateSpaces])
         return YES;
-    return [[window screen] isEqual:[[self screens] firstObject]];
-}
-
-- (NSScreen *)primaryScreen {
+    NSArray *screens = [NSScreen screens];
+    if ([screens count] == 1)
+        return YES;
+    NSScreen *primaryScreen = [screens firstObject];
+    if ([self isEqual:primaryScreen])
+        return YES;
     CGDirectDisplayID displayID = [[[self deviceDescription] objectForKey:@"NSScreenNumber"] unsignedIntValue];
-    displayID = CGDisplayMirrorsDisplay(displayID);
-    if (displayID != kCGNullDirectDisplay) {
-        for (NSScreen *screen in [NSScreen screens]) {
-            if ([[[screen deviceDescription] objectForKey:@"NSScreenNumber"] unsignedIntValue] == displayID)
-                 return screen;
-        }
-    }
-    return self;
-}
-
-static inline BOOL insufficientScreenSize(NSValue *value) {
-    NSSize size = [value sizeValue];
-    return size.height < 100.0 || size.width < 100.0;
-}
-
-- (NSArray *)alternateScreens {
-    NSMutableDictionary *screens = [NSMutableDictionary dictionary];
-    NSMutableArray *screenNumbers = [NSMutableArray array];
-    NSNumber *screenNumber = nil;
-    for (NSScreen *aScreen in [NSScreen screens]) {
-        NSDictionary *deviceDescription = [aScreen deviceDescription];
-        if ([deviceDescription objectForKey:NSDeviceIsScreen] == nil ||
-            insufficientScreenSize([deviceDescription objectForKey:NSDeviceSize]))
-            continue;
-        NSNumber *aScreenNumber = [deviceDescription objectForKey:@"NSScreenNumber"];
-        [screens setObject:aScreen forKey:aScreenNumber];
-        CGDirectDisplayID displayID = (CGDirectDisplayID)[aScreenNumber unsignedIntValue];
-        displayID = CGDisplayMirrorsDisplay(displayID);
-        if (displayID == kCGNullDirectDisplay)
-            [screenNumbers addObject:aScreenNumber];
-        if ([aScreen isEqual:self])
-            screenNumber = displayID == kCGNullDirectDisplay ? aScreenNumber : [NSNumber numberWithUnsignedInt:displayID];
-    }
-    NSMutableArray *alternateScreens = [NSMutableArray array];
-    for (NSNumber *aScreenNumber in screenNumbers) {
-        if ([aScreenNumber isEqual:screenNumber] == NO)
-            [alternateScreens addObject:[screens objectForKey:aScreenNumber]];
-    }
-    return alternateScreens;
+    CGDirectDisplayID primaryDisplayID = [[[primaryScreen deviceDescription] objectForKey:@"NSScreenNumber"] unsignedIntValue];
+    return CGDisplayPrimaryDisplay(displayID) == CGDisplayPrimaryDisplay(primaryDisplayID);
 }
 
 + (CGFloat)maxBackingScaleFactor {
     CGFloat scale = 1.0;
-    for (NSScreen *screen in [NSScreen screens]) {
+    for (NSScreen *screen in [self screens]) {
         if (NSHeight([screen frame]) > 100.0)
             scale = fmax(scale, [screen backingScaleFactor]);
     }

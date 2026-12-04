@@ -59,4 +59,11 @@ static NSPointingDeviceType currentPointingDeviceType = NSPointingDeviceTypeUnkn
     return [characters length] > 0 ? [characters characterAtIndex:0] : 0;
 }
 
+- (BOOL)isSyntheticClick {
+    CGEventRef cgEvent = [self CGEvent];
+    return (cgEvent == NULL ||
+            CGEventGetIntegerValueField(cgEvent, kCGEventSourceUnixProcessID) != 0 ||
+            CGEventGetIntegerValueField(cgEvent, kCGEventSourceStateID) != kCGEventSourceStateHIDSystemState);
+}
+
 @end
