@@ -184,30 +184,82 @@ CGRect SKPixelAlignedRect(CGRect rect, CGContextRef context) {
 #define LG 0.7152
 #define LB 0.0722
 
-#define SKInvertedColorsBackgroundWhiteKey @"SKInvertedColorsBackgroundWhite"
+NSString * const SKInvertedColorsBackgroundWhiteKey = @"SKInvertedColorsBackgroundWhite";
+NSString * const SKInvertedColorsTextBlackKey = @"SKInvertedColorsTextBlack";
 
 static inline CGFloat sRGBToGamma16(CGFloat c) { return c <= 0.04045 ? pow(c / 12.92, 0.625) : pow((c + 0.055) / 1.055, 1.5); }
 
-static CGFloat invertedColorsBackgroundWhite() {
-    static CGFloat backgroundWhite = -2.0;
-    if (backgroundWhite < -1.0) {
-        NSNumber *bgw = [[NSUserDefaults standardUserDefaults] objectForKey:SKInvertedColorsBackgroundWhiteKey];
-        backgroundWhite = bgw ? sRGBToGamma16(fmax(0.0, fmin(1.0, [bgw  doubleValue]))) : -1.0;
-    }
-    // map the white page background to 40/255, or 30/255 with high contrast
-    return backgroundWhite >= 0.0 ? backgroundWhite : [[NSWorkspace sharedWorkspace] accessibilityDisplayShouldIncreaseContrast] ? 0.0662 : 0.0900;
+static inline CGFloat sRGBFromGamma16(CGFloat c) { return c <= 0.0031308 ? 12.92 * pow(c, 1.6) : 1.055 * pow(c, 2.0/3.0) - 0.055; }
+
+// map the white page background to 40/255, or 30/255 with high contrast
+static CGFloat invertedColorsDefaultBackgroundWhite(void) {
+    return [[NSWorkspace sharedWorkspace] accessibilityDisplayShouldIncreaseContrast] ? 0.0662 : 0.0900;
 }
 
-static inline void addColorInvertFilters(NSMutableArray *filters, CGFloat b, CGFloat w) {
+// The levels a preference maps to in the color matrix. A color allows a tone that
+// is not neutral gray, and the plain white value still works. Returns NO and
+// leaves the levels untouched when the preference is unset.
+static BOOL invertedColorsLevels(NSString *key, CGFloat levels[3]) {
+    NSUserDefaults *sud = [NSUserDefaults standardUserDefaults];
+    NSColor *color = [[sud colorForKey:key] colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
+    NSUInteger i;
+    if (color) {
+        CGFloat c[4] = {0.0, 0.0, 0.0, 1.0};
+        [color getComponents:c];
+        for (i = 0; i < 3; i++)
+            levels[i] = sRGBToGamma16(fmax(0.0, fmin(1.0, c[i])));
+        return YES;
+    }
+    id value = [sud objectForKey:key];
+    if ([value isKindOfClass:[NSNumber class]] == NO)
+        return NO;
+    levels[0] = levels[1] = levels[2] = sRGBToGamma16(fmax(0.0, fmin(1.0, [value doubleValue])));
+    return YES;
+}
+
+// The two ends of the inversion, per channel: originally black content lands on
+// b, a white page background on w. With both preferences unset this is upstream:
+// b = 1, and the default w.
+static void invertedColorsEnds(CGFloat b[3], CGFloat w[3]) {
+    CGFloat defaultWhite = invertedColorsDefaultBackgroundWhite();
+    NSUInteger i;
+    for (i = 0; i < 3; i++) {
+        b[i] = 1.0;
+        w[i] = defaultWhite;
+    }
+    invertedColorsLevels(SKInvertedColorsTextBlackKey, b);
+    invertedColorsLevels(SKInvertedColorsBackgroundWhiteKey, w);
+}
+
+// What an end resolves to as a color, so the preference pane can show the value
+// in force rather than an empty well when the preference is unset.
+static NSColor *invertedColorsColor(NSString *key, CGFloat defaultLevel) {
+    CGFloat levels[3] = {defaultLevel, defaultLevel, defaultLevel};
+    NSUInteger i;
+    invertedColorsLevels(key, levels);
+    for (i = 0; i < 3; i++)
+        levels[i] = sRGBFromGamma16(fmax(0.0, fmin(1.0, levels[i])));
+    return [NSColor colorWithSRGBRed:levels[0] green:levels[1] blue:levels[2] alpha:1.0];
+}
+
+NSColor *SKInvertedColorsBackgroundColor(void) {
+    return invertedColorsColor(SKInvertedColorsBackgroundWhiteKey, invertedColorsDefaultBackgroundWhite());
+}
+
+NSColor *SKInvertedColorsTextColor(void) {
+    return invertedColorsColor(SKInvertedColorsTextBlackKey, 1.0);
+}
+
+static inline void addColorInvertFilters(NSMutableArray *filters, const CGFloat b[3], const CGFloat w[3]) {
     CIFilter *filter;
-    CGFloat f = 1.0 + b - w;
-    CGFloat lrf = LR * f, lgf = LG * f, lbf = LB * f;
-    // This is like CIColorInvert + CIHueAdjust, modified to map white to w rather than black and black to b rather than white
+    CGFloat f[3] = {1.0 + b[0] - w[0], 1.0 + b[1] - w[1], 1.0 + b[2] - w[2]};
+    // This is like CIColorInvert + CIHueAdjust, modified to map white to w rather than black and black to b rather than white,
+    // per channel, so either end can be a color rather than a gray
     // Inverts a linear luminocity with weights from the CIE standards
     // see https://wiki.preterhuman.net/Matrix_Operations_for_Image_Processingand https://beesbuzz.biz/code/16-hsv-color-transforms
     if ((filter = [CIFilter filterWithName:@"CIGammaAdjust" keysAndValues:@"inputPower", @0.625, nil]))
         [filters addObject:filter];
-    if ((filter = [CIFilter filterWithName:@"CIColorMatrix" keysAndValues:@"inputRVector", [CIVector vectorWithX:1.0-lrf Y:-lgf Z:-lbf W:0.0], @"inputGVector", [CIVector vectorWithX:-lrf Y:1.0-lgf Z:-lbf W:0.0], @"inputBVector", [CIVector vectorWithX:-lrf Y:-lgf Z:1.0-lbf W:0.0], @"inputAVector", [CIVector vectorWithX:0.0 Y:0.0 Z:0.0 W:1.0], @"inputBiasVector", [CIVector vectorWithX:b Y:b Z:b W:0.0], nil]))
+    if ((filter = [CIFilter filterWithName:@"CIColorMatrix" keysAndValues:@"inputRVector", [CIVector vectorWithX:1.0-LR*f[0] Y:-LG*f[0] Z:-LB*f[0] W:0.0], @"inputGVector", [CIVector vectorWithX:-LR*f[1] Y:1.0-LG*f[1] Z:-LB*f[1] W:0.0], @"inputBVector", [CIVector vectorWithX:-LR*f[2] Y:-LG*f[2] Z:1.0-LB*f[2] W:0.0], @"inputAVector", [CIVector vectorWithX:0.0 Y:0.0 Z:0.0 W:1.0], @"inputBiasVector", [CIVector vectorWithX:b[0] Y:b[1] Z:b[2] W:0.0], nil]))
         [filters addObject:filter];
     if ((filter = [CIFilter filterWithName:@"CIGammaAdjust" keysAndValues:@"inputPower", @1.6, nil]))
         [filters addObject:filter];
@@ -228,7 +280,9 @@ NSArray *SKColorEffectFilters(void) {
             [filters addObject:filter];
     }
     if (SKHasDarkAppearance() && [sud boolForKey:SKInvertColorsInDarkModeKey]) {
-        addColorInvertFilters(filters, 1.0, invertedColorsBackgroundWhite());
+        CGFloat b[3], w[3];
+        invertedColorsEnds(b, w);
+        addColorInvertFilters(filters, b, w);
     }
     return filters;
 }
@@ -238,7 +292,7 @@ NSArray *SKInvertedColorEffectFilters(void) {
     if (SKHasDarkAppearance() && [[NSUserDefaults standardUserDefaults] boolForKey:SKInvertColorsInDarkModeKey]) {
         // this is roughly the inverse of the color inversion filter above
         // addColorInvertFilters(1.0/fmax(0.0001, 1.0 - invertedColorsBackgroundWhite()), 0.0);
-        addColorInvertFilters(filters, 1.0, 0.0);
+        addColorInvertFilters(filters, (CGFloat[3]){1.0, 1.0, 1.0}, (CGFloat[3]){0.0, 0.0, 0.0});
     }
     return filters;
 }

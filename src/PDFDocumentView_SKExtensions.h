@@ -45,5 +45,6 @@ extern void SKSwizzlePDFDocumentViewMethods();
 extern void SKSwizzlePDFPageViewMethods();
 extern void SKSwizzlePDFAccessibilityNodeAnnotationMethods();
 extern void SKSwizzlePDFPageLayerAnnotationEffectMethods();
+extern void SKRedisplayPDFPageLayerAnnotationEffects(CALayer * _Nullable layer);
 
 NS_ASSUME_NONNULL_END

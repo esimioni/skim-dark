@@ -198,3 +198,16 @@ extern void SKSwizzlePDFPageLayerAnnotationEffectMethods() {
     if (PDFPageLayerAnnotationEffectClass)
         original_display = (void (*)(id, SEL))SKReplaceInstanceMethodImplementation(PDFPageLayerAnnotationEffectClass, @selector(display), (IMP)replacement_display);
 }
+
+// a zoom only transforms the layers, so they draw again to pick up the new scale
+void SKRedisplayPDFPageLayerAnnotationEffects(CALayer *layer) {
+    static Class PDFPageLayerAnnotationEffectClass = Nil;
+    if (original_display == NULL || layer == nil)
+        return;
+    if (PDFPageLayerAnnotationEffectClass == Nil)
+        PDFPageLayerAnnotationEffectClass = NSClassFromString(@"PDFPageLayerAnnotationEffect");
+    if ([layer isKindOfClass:PDFPageLayerAnnotationEffectClass])
+        [layer setNeedsDisplay];
+    for (CALayer *sublayer in [[layer sublayers] copy])
+        SKRedisplayPDFPageLayerAnnotationEffects(sublayer);
+}

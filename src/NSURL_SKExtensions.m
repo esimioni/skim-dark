@@ -116,6 +116,19 @@
     return uniqueFileURL;
 }
 
+- (NSURL *)signedFileURLInFolder:(NSURL *)folderURL {
+    NSString *baseName = [[self lastPathComponent] stringByDeletingPathExtension];
+    if ([baseName length] == 0)
+        return nil;
+    if ([baseName rangeOfString:@"-signed(-[0-9]+)?$" options:NSRegularExpressionSearch | NSCaseInsensitiveSearch].location == NSNotFound)
+        baseName = [baseName stringByAppendingString:@"-signed"];
+    NSString *fileName = [[self pathExtension] length] > 0 ? [baseName stringByAppendingPathExtension:[self pathExtension]] : baseName;
+    NSURL *signedURL = [folderURL URLByAppendingPathComponent:fileName isDirectory:NO];
+    if ([[[signedURL URLByResolvingSymlinksInPath] path] isEqualToString:[[self URLByResolvingSymlinksInPath] path]])
+        return nil;
+    return [signedURL uniqueFileURL];
+}
+
 - (BOOL)isTrashedFileURL {
     NSCParameterAssert([self isFileURL]);    
     NSURLRelationship relationship;

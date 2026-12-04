@@ -1,6 +1,6 @@
 Index: Base.lproj/MainMenu.xib
 ===================================================================
---- Base.lproj/MainMenu.xib	(revision 16409)
+--- Base.lproj/MainMenu.xib	(revision 16811)
 +++ Base.lproj/MainMenu.xib	(working copy)
 @@ -706,6 +706,12 @@
                              <menuItem title="Show Reading Bar" keyEquivalent="B" id="716">
@@ -17,7 +17,7 @@ Index: Base.lproj/MainMenu.xib
                              <menuItem isSeparatorItem="YES" id="796">
 Index: SKApplicationController.h
 ===================================================================
---- SKApplicationController.h	(revision 16409)
+--- SKApplicationController.h	(revision 16811)
 +++ SKApplicationController.h	(working copy)
 @@ -67,6 +67,7 @@
  - (IBAction)showPreferencePanel:(nullable id)sender;
@@ -29,7 +29,7 @@ Index: SKApplicationController.h
  
 Index: SKApplicationController.m
 ===================================================================
---- SKApplicationController.m	(revision 16409)
+--- SKApplicationController.m	(revision 16811)
 +++ SKApplicationController.m	(working copy)
 @@ -414,6 +414,11 @@
  }
@@ -55,7 +55,7 @@ Index: SKApplicationController.m
  }
 Index: SKApplication.m
 ===================================================================
---- SKApplication.m	(revision 16409)
+--- SKApplication.m	(revision 16811)
 +++ SKApplication.m	(working copy)
 @@ -43,6 +43,13 @@
  #import "NSString_SKExtensions.h"

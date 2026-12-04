@@ -64,6 +64,7 @@
 #import "SKNoteToolbarController.h"
 #import "NSObject_SKExtensions.h"
 #import "SKApplicationController.h"
+#import "SKMainDocument.h"
 
 #define SKDocumentToolbarIdentifier @"SKDocumentToolbar"
 
@@ -112,6 +113,10 @@
 #define SKDocumentToolbarNotesPaneItemIdentifier @"SKDocumentToolbarNotesPaneItemIdentifier"
 #define SKDocumentToolbarSplitPDFItemIdentifier @"SKDocumentToolbarSplitPDFItemIdentifier"
 #define SKDocumentToolbarPrintItemIdentifier @"SKDocumentToolbarPrintItemIdentifier"
+#define SKDocumentToolbarSignatureItemIdentifier @"SKDocumentToolbarSignatureItemIdentifier"
+#define SKDocumentToolbarFileItemIdentifier @"SKDocumentToolbarFileItemIdentifier"
+
+#define SKSignatureImageKey @"SKSignatureImage"
 
 #define SKLastTextNoteTypeKey   @"SKLastTextNoteType"
 #define SKLastShapeNoteTypeKey  @"SKLastShapeNoteType"
@@ -139,6 +144,58 @@ static char SKDefaultsObservationContext;
                 [item setEnabled:[(id)[self delegate] validateToolbarItem:item]];
         }
     }
+}
+
+@end
+
+#pragma mark -
+
+// skim-dark: the File toolbar button. It is the document's file, to drag into
+// another app (a chat, a mail, a folder), like the proxy icon of a window title,
+// which Skim does not show: it hides the title under the toolbar. What is dropped
+// is the file on disk, so unsaved changes are saved first, as Save does (a
+// signature goes to Downloads, as "<name>-signed"); a save that does not finish at once (a
+// panel, an error) leaves no drag. A copy, never a move: the file stays put. It
+// drags from a window in the back too, the way Finder does, and Skim stays behind
+// the app it is dragged into.
+@interface SKFileDragButton : NSSegmentedControl <NSDraggingSource>
+@property (nonatomic, nullable, weak) SKMainWindowController *mainController;
+@end
+
+@implementation SKFileDragButton
+
+@synthesize mainController;
+
+- (BOOL)acceptsFirstMouse:(NSEvent *)theEvent { return YES; }
+
+- (BOOL)shouldDelayWindowOrderingForEvent:(NSEvent *)theEvent { return YES; }
+
+- (void)mouseDown:(NSEvent *)theEvent {
+    NSDocument *document = [mainController document];
+    if ([self isEnabled] == NO || [document fileURL] == nil)
+        return;
+    NSPoint start = [theEvent locationInWindow];
+    NSEvent *event = nil;
+    do {
+        event = [[self window] nextEventMatchingMask:NSEventMaskLeftMouseUp | NSEventMaskLeftMouseDragged];
+        if ([event type] == NSEventTypeLeftMouseUp)
+            return;
+    } while (fabs([event locationInWindow].x - start.x) < 3.0 && fabs([event locationInWindow].y - start.y) < 3.0);
+    if ([document isDocumentEdited]) {
+        [document saveDocument:self];
+        if ([document isDocumentEdited])
+            return;
+    }
+    NSURL *fileURL = [document fileURL];
+    NSPoint point = [self convertPoint:[event locationInWindow] fromView:nil];
+    NSDraggingItem *item = [[NSDraggingItem alloc] initWithPasteboardWriter:fileURL];
+    [item setDraggingFrame:NSMakeRect(point.x - 24.0, point.y - 24.0, 48.0, 48.0) contents:[[NSWorkspace sharedWorkspace] iconForFile:[fileURL path]]];
+    [NSApp preventWindowOrdering];
+    [self beginDraggingSessionWithItems:@[item] event:event source:self];
+}
+
+- (NSDragOperation)draggingSession:(NSDraggingSession *)session sourceOperationMaskForDraggingContext:(NSDraggingContext)context {
+    return context == NSDraggingContextOutsideApplication ? (NSDragOperationCopy | NSDragOperationGeneric) : NSDragOperationNone;
 }
 
 @end
@@ -921,10 +978,81 @@ static char SKDefaultsObservationContext;
             [item setView:printButton];
             [item setMenuFormRepresentation:menuItem];
             
+        } else if ([identifier isEqualToString:SKDocumentToolbarSignatureItemIdentifier]) {
+            
+            menuItem = [[NSMenuItem alloc] initWithTitle:NSLocalizedString(@"Signature", @"Menu item title") action:@selector(addSignature:) target:self];
+            
+            [item setLabels:NSLocalizedString(@"Signature", @"Toolbar item label")];
+            [item setToolTip:NSLocalizedString(@"Add Signature (Option-click to choose its image)", @"Tool tip message")];
+            [item setView:[self makeButtonOfClass:[NSSegmentedControl class] symbolName:@"signature" label:NSLocalizedString(@"Signature", @"Toolbar item label") action:@selector(addSignature:)]];
+            [item setMenuFormRepresentation:menuItem];
+            
+        } else if ([identifier isEqualToString:SKDocumentToolbarFileItemIdentifier]) {
+            
+            SKFileDragButton *button = (SKFileDragButton *)[self makeButtonOfClass:[SKFileDragButton class] symbolName:@"doc" label:NSLocalizedString(@"File", @"Toolbar item label") action:NULL];
+            [button setMainController:mainController];
+            
+            [item setLabels:NSLocalizedString(@"File", @"Toolbar item label")];
+            [item setToolTip:NSLocalizedString(@"Drag the file into another app (unsaved changes are saved first)", @"Tool tip message")];
+            [item setView:button];
+            
         }
     }
     
     return item;
+}
+
+// Upstream's buttons come from MainToolbar.xib; the fork's are built here, in the
+// style of the Print button, so the fork leaves the nib alone.
+- (NSSegmentedControl *)makeButtonOfClass:(Class)buttonClass symbolName:(NSString *)symbolName label:(NSString *)label action:(SEL)action {
+    NSImage *image = nil;
+    if (@available(macOS 11.0, *))
+        image = [NSImage imageWithSystemSymbolName:symbolName accessibilityDescription:label];
+    NSSegmentedControl *button = image ? [buttonClass segmentedControlWithImages:@[image] trackingMode:NSSegmentSwitchTrackingMomentary target:self action:action] : [buttonClass segmentedControlWithLabels:@[label] trackingMode:NSSegmentSwitchTrackingMomentary target:self action:action];
+    [button setSegmentStyle:NSSegmentStyleTexturedSquare];
+    if (image)
+        [button setWidth:27.0 forSegment:0];
+    return button;
+}
+
+// the note, and the mark that sends the next Save to "<name>-signed"
+- (void)addSignatureImage:(NSImage *)image {
+    if ([mainController.pdfView addSignatureNoteWithImage:image])
+        [(SKMainDocument *)[mainController document] didAddSignature];
+}
+
+// Adds the signature image the preferences keep. It asks for one the first time,
+// and on Option-click. The preference holds the image itself, not a path: a
+// file read on every click of an image in ~/Documents made macOS stop the app
+// for a Documents-folder permission (2026-11-23); a file picked in the open
+// panel is readable without one.
+- (IBAction)addSignature:(id)sender {
+    NSData *data = [[NSUserDefaults standardUserDefaults] dataForKey:SKSignatureImageKey];
+    NSImage *image = nil;
+    if (data && ([NSEvent modifierFlags] & NSEventModifierFlagOption) == 0)
+        image = [[NSImage alloc] initWithData:data];
+    if (image) {
+        [self addSignatureImage:image];
+        return;
+    }
+    NSOpenPanel *openPanel = [NSOpenPanel openPanel];
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    [openPanel setAllowedFileTypes:[NSImage imageTypes]];
+#pragma clang diagnostic pop
+    [openPanel setMessage:NSLocalizedString(@"Choose the image of your signature. Skim remembers it; Option-click the Signature button to change it.", @"Open panel message")];
+    [openPanel beginSheetModalForWindow:[mainController window] completionHandler:^(NSModalResponse result){
+        if (result != NSModalResponseOK)
+            return;
+        NSData *chosenData = [NSData dataWithContentsOfURL:[openPanel URL]];
+        NSImage *chosen = chosenData ? [[NSImage alloc] initWithData:chosenData] : nil;
+        if (chosen == nil) {
+            NSBeep();
+            return;
+        }
+        [[NSUserDefaults standardUserDefaults] setObject:chosenData forKey:SKSignatureImageKey];
+        [self addSignatureImage:chosen];
+    }];
 }
 
 - (NSToolbarItem *)toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSString *)itemIdent willBeInsertedIntoToolbar:(BOOL)willBeInserted {
@@ -953,7 +1081,9 @@ static char SKDefaultsObservationContext;
         SKDocumentToolbarPageNumberItemIdentifier,
         SKDocumentToolbarZoomInActualOutItemIdentifier,
         SKDocumentToolbarToolModeItemIdentifier,
-        SKDocumentToolbarNewNoteItemIdentifier];
+        SKDocumentToolbarNewNoteItemIdentifier,
+        SKDocumentToolbarSignatureItemIdentifier,
+        SKDocumentToolbarFileItemIdentifier];
 }
 
 - (NSArray *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar {
@@ -1002,6 +1132,8 @@ static char SKDefaultsObservationContext;
         SKDocumentToolbarLinesItemIdentifier,
         SKDocumentToolbarInfoItemIdentifier,
         SKDocumentToolbarPrintItemIdentifier,
+        SKDocumentToolbarSignatureItemIdentifier,
+        SKDocumentToolbarFileItemIdentifier,
         NSToolbarFlexibleSpaceItemIdentifier,
         NSToolbarSpaceItemIdentifier];
 }
@@ -1050,6 +1182,10 @@ static char SKDefaultsObservationContext;
                [identifier isEqualToString:SKDocumentToolbarRotateLeftRightItemIdentifier] ||
                [identifier isEqualToString:SKDocumentToolbarCropItemIdentifier]) {
         return [mainController.pdfView.document isLocked] == NO;
+    } else if ([identifier isEqualToString:SKDocumentToolbarSignatureItemIdentifier]) {
+        return [mainController hasOverview] == NO && [mainController.pdfView canAddNotes];
+    } else if ([identifier isEqualToString:SKDocumentToolbarFileItemIdentifier]) {
+        return [[mainController document] fileURL] != nil;
     } else if ([identifier isEqualToString:NSToolbarPrintItemIdentifier]) {
         return [mainController.pdfView.document isLocked] == NO;
     }

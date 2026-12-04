@@ -1,12 +1,11 @@
-Index: SkimNotes/SKNPDFAnnotationNote.m
+Index: SkimNotes/PDFAnnotation_SKNExtensions.m
 ===================================================================
---- SkimNotes/SKNPDFAnnotationNote.m	(revision 16409)
-+++ SkimNotes/SKNPDFAnnotationNote.m	(working copy)
-@@ -236,16 +236,34 @@
-         [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(textDidChange:) name:NSTextStorageDidProcessEditingNotification object:_textStorage];
-     }
-     return _textStorage;
-+}
+--- SkimNotes/PDFAnnotation_SKNExtensions.m	(revision 16811)
++++ SkimNotes/PDFAnnotation_SKNExtensions.m	(working copy)
+@@ -1866,15 +1866,33 @@
+ #define SKNAppKitVersionNumber10_12 1504
+ #define SKNAppKitVersionNumber10_14 1671
+ #endif
 +
 +// The largest bitmap of an image, or NULL when it has none (a PDF or EPS image).
 +// PDFKit saves the appearance of a note from -drawWithBox:inContext:, and an
@@ -19,7 +18,7 @@ Index: SkimNotes/SKNPDFAnnotationNote.m
 +            best = (NSBitmapImageRep *)rep;
 +    }
 +    return [best CGImage];
- }
++}
  
  - (void)drawWithBox:(PDFDisplayBox)box inContext:(CGContextRef)context {
      if ([self drawsImage] && [self hasAppearanceStream] == NO && [self image] != nil) {

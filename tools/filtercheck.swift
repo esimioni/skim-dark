@@ -65,9 +65,10 @@ if args.count >= 3 {
     print("branco -> \(hex(r[0]))   (alvo #\(args[1].uppercased()))")
     print("preto  -> \(hex(r[1]))   (alvo #\(args[2].uppercased()))")
 } else {
-    let f = 1.8972
+    // upstream since r16418 (1.7.18): w = 0.0900, b = 1, f = 1 + b - w
+    let f = 1.0 + 1.0 - 0.0900
     let r = runChain(f: (f, f, f), bias: (1.0, 1.0, 1.0))
     print("BASELINE upstream (f=\(f), bias=1,1,1)")
-    print("branco -> \(hex(r[0]))   (comentario do codigo promete 45/255 = #2D2D2D)")
+    print("branco -> \(hex(r[0]))   (comentario do codigo promete 40/255 = #282828)")
     print("preto  -> \(hex(r[1]))")
 }

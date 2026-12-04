@@ -1,0 +1,32 @@
+Index: PDFDocumentView_SKExtensions.h
+===================================================================
+--- PDFDocumentView_SKExtensions.h	(revision 16811)
++++ PDFDocumentView_SKExtensions.h	(working copy)
+@@ -45,5 +45,6 @@
+ extern void SKSwizzlePDFPageViewMethods();
+ extern void SKSwizzlePDFAccessibilityNodeAnnotationMethods();
+ extern void SKSwizzlePDFPageLayerAnnotationEffectMethods();
++extern void SKRedisplayPDFPageLayerAnnotationEffects(CALayer * _Nullable layer);
+ 
+ NS_ASSUME_NONNULL_END
+Index: PDFDocumentView_SKExtensions.m
+===================================================================
+--- PDFDocumentView_SKExtensions.m	(revision 16811)
++++ PDFDocumentView_SKExtensions.m	(working copy)
+@@ -198,3 +198,16 @@
+     if (PDFPageLayerAnnotationEffectClass)
+         original_display = (void (*)(id, SEL))SKReplaceInstanceMethodImplementation(PDFPageLayerAnnotationEffectClass, @selector(display), (IMP)replacement_display);
+ }
++
++// a zoom only transforms the layers, so they draw again to pick up the new scale
++void SKRedisplayPDFPageLayerAnnotationEffects(CALayer *layer) {
++    static Class PDFPageLayerAnnotationEffectClass = Nil;
++    if (original_display == NULL || layer == nil)
++        return;
++    if (PDFPageLayerAnnotationEffectClass == Nil)
++        PDFPageLayerAnnotationEffectClass = NSClassFromString(@"PDFPageLayerAnnotationEffect");
++    if ([layer isKindOfClass:PDFPageLayerAnnotationEffectClass])
++        [layer setNeedsDisplay];
++    for (CALayer *sublayer in [[layer sublayers] copy])
++        SKRedisplayPDFPageLayerAnnotationEffects(sublayer);
++}

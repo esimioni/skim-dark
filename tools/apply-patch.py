@@ -2,16 +2,15 @@
 """Adds the missing end of Skim's dark-mode inversion, plus its preference UI.
 
 Since r16405 upstream can configure the level a white page background lands on
-(SKInvertedColorsBackgroundWhite). The other end is still fixed: the color matrix
-biases by (1,1,1), so originally black content is pinned to pure white. This adds
-SKInvertedColorsTextBlack for that end, generalises the two functions that read
-the first one from a scalar to a per channel vector, and puts both ends in
-Preferences > Display as color wells.
+(SKInvertedColorsBackgroundWhite), and since r16419 its filter takes both ends,
+but it passes 1 for the black one: originally black content is pinned to pure
+white. This adds SKInvertedColorsTextBlack for that end, makes both ends per
+channel, and puts them in Preferences > Display as color wells.
 
 Both preferences accept a color, so a tone that is not neutral gray is possible;
 the plain white number the background one already used still works. With both
 unset the math reduces exactly to upstream, verified by tools/filtercheck.swift
-(white -> #2D2D2D, black -> #FFFFFF).
+(white -> #282828, black -> #FFFFFF).
 
 Also adds View > Invert Colors in Dark Mode (ctrl-cmd-I), which flips the same
 preference as the Display checkbox: upstream exposes it only there and to
@@ -22,8 +21,9 @@ key is also a typed letter (Å), the focused view got it first, and it never fir
 And a Signature toolbar button (2026-11-23): it puts the signature image the
 preferences keep on the page as an image note, and Save writes image notes into
 the PDF — which needed SkimNotes to draw the note's image as a CGImage, or PDFKit
-saves it without the image (README, "Signature button"). And notes drawn at the
-screen's resolution: PDFKit draws each annotation layer at one pixel per point.
+saves it without the image (README, "Signature button"). And notes stay sharp
+after a zoom: upstream draws them at the screen's resolution since 1.7.20, and the
+fork redraws them when the scale changes.
 
 And to send it on (2026-11-24): the first Save after the Signature button keeps
 the file as it came and writes "<name>-signed" to Downloads; and a File toolbar
@@ -36,20 +36,28 @@ import sys, pathlib
 SRC = pathlib.Path(__file__).resolve().parent.parent / "src"
 
 # ---------------------------------------------------------------- color math
+#
+# Since r16419 (1.7.18) upstream builds the inversion from its two ends,
+# addColorInvertFilters(filters, b, w): originally black content lands on b, a
+# white page on w, and f = 1 + b - w. It passes b = 1, and w from
+# SKInvertedColorsBackgroundWhite read as a plain number, cached in a static.
+# The fork takes b from SKInvertedColorsTextBlack, makes both ends per channel
+# (either can be a color), and reads them on every call, so a color well moves
+# them while a document is open. Upstream's inverse for the background view
+# (SKInvertedColorEffectFilters, b = 1, w = 0) stays as it is.
 
 OLD_MATH = '''#define SKInvertedColorsBackgroundWhiteKey @"SKInvertedColorsBackgroundWhite"
 
 static inline CGFloat sRGBToGamma16(CGFloat c) { return c <= 0.04045 ? pow(c / 12.92, 0.625) : pow((c + 0.055) / 1.055, 1.5); }
 
-static inline CGFloat sRGBFromGamma16(CGFloat c) { return c <= 0.0031308 ? 12.92 * pow(c, 1.6) : 1.055 * pow(c, 2.0/3.0) - 0.055; }
-
-static CGFloat invertedColorsFilterFactor() {
-    static CGFloat customFactor = -1.0;
-    if (customFactor < 0.0) {
+static CGFloat invertedColorsBackgroundWhite() {
+    static CGFloat backgroundWhite = -2.0;
+    if (backgroundWhite < -1.0) {
         NSNumber *bgw = [[NSUserDefaults standardUserDefaults] objectForKey:SKInvertedColorsBackgroundWhiteKey];
-        customFactor = bgw ? 2.0 - sRGBToGamma16(fmax(0.0, fmin(1.0, [bgw  doubleValue]))) : 0.0;
+        backgroundWhite = bgw ? sRGBToGamma16(fmax(0.0, fmin(1.0, [bgw  doubleValue]))) : -1.0;
     }
-    return customFactor ?: [[NSWorkspace sharedWorkspace] accessibilityDisplayShouldIncreaseContrast] ? 1.9338 : 1.8972;
+    // map the white page background to 40/255, or 30/255 with high contrast
+    return backgroundWhite >= 0.0 ? backgroundWhite : [[NSWorkspace sharedWorkspace] accessibilityDisplayShouldIncreaseContrast] ? 0.0662 : 0.0900;
 }
 '''
 
@@ -60,9 +68,9 @@ static inline CGFloat sRGBToGamma16(CGFloat c) { return c <= 0.04045 ? pow(c / 1
 
 static inline CGFloat sRGBFromGamma16(CGFloat c) { return c <= 0.0031308 ? 12.92 * pow(c, 1.6) : 1.055 * pow(c, 2.0/3.0) - 0.055; }
 
-// maps a white page background to 45/255, or 30/255 with high contrast
-static CGFloat invertedColorsDefaultFactor(void) {
-    return [[NSWorkspace sharedWorkspace] accessibilityDisplayShouldIncreaseContrast] ? 1.9338 : 1.8972;
+// map the white page background to 40/255, or 30/255 with high contrast
+static CGFloat invertedColorsDefaultBackgroundWhite(void) {
+    return [[NSWorkspace sharedWorkspace] accessibilityDisplayShouldIncreaseContrast] ? 0.0662 : 0.0900;
 }
 
 // The levels a preference maps to in the color matrix. A color allows a tone that
@@ -86,21 +94,18 @@ static BOOL invertedColorsLevels(NSString *key, CGFloat levels[3]) {
     return YES;
 }
 
-// The bias and the luminance factor of the inversion, per channel. Originally
-// black content lands on the bias, originally white content on bias + 1 - factor,
-// so each end follows from its own preference. With both unset this is the
-// inversion as it was: a bias of 1, and the default factor.
-static void invertedColorsMatrix(CGFloat bias[3], CGFloat factor[3]) {
-    CGFloat f = invertedColorsDefaultFactor();
-    CGFloat back[3] = {2.0 - f, 2.0 - f, 2.0 - f};
-    CGFloat text[3] = {1.0, 1.0, 1.0};
+// The two ends of the inversion, per channel: originally black content lands on
+// b, a white page background on w. With both preferences unset this is upstream:
+// b = 1, and the default w.
+static void invertedColorsEnds(CGFloat b[3], CGFloat w[3]) {
+    CGFloat defaultWhite = invertedColorsDefaultBackgroundWhite();
     NSUInteger i;
-    invertedColorsLevels(SKInvertedColorsBackgroundWhiteKey, back);
-    invertedColorsLevels(SKInvertedColorsTextBlackKey, text);
     for (i = 0; i < 3; i++) {
-        bias[i] = text[i];
-        factor[i] = 1.0 + text[i] - back[i];
+        b[i] = 1.0;
+        w[i] = defaultWhite;
     }
+    invertedColorsLevels(SKInvertedColorsTextBlackKey, b);
+    invertedColorsLevels(SKInvertedColorsBackgroundWhiteKey, w);
 }
 
 // What an end resolves to as a color, so the preference pane can show the value
@@ -115,7 +120,7 @@ static NSColor *invertedColorsColor(NSString *key, CGFloat defaultLevel) {
 }
 
 NSColor *SKInvertedColorsBackgroundColor(void) {
-    return invertedColorsColor(SKInvertedColorsBackgroundWhiteKey, 2.0 - invertedColorsDefaultFactor());
+    return invertedColorsColor(SKInvertedColorsBackgroundWhiteKey, invertedColorsDefaultBackgroundWhite());
 }
 
 NSColor *SKInvertedColorsTextColor(void) {
@@ -123,53 +128,37 @@ NSColor *SKInvertedColorsTextColor(void) {
 }
 '''
 
-OLD_BODY = '''        // map the white page background to 45/255, or 30/255 with high contrast
-        CGFloat f = invertedColorsFilterFactor();
-        CGFloat lrf = LR * f, lgf = LG * f, lbf = LB * f;
-        // This is like CIColorInvert + CIHueAdjust, modified to map white to dark gray rather than black'''
+OLD_FILTER = '''static inline void addColorInvertFilters(NSMutableArray *filters, CGFloat b, CGFloat w) {
+    CIFilter *filter;
+    CGFloat f = 1.0 + b - w;
+    CGFloat lrf = LR * f, lgf = LG * f, lbf = LB * f;
+    // This is like CIColorInvert + CIHueAdjust, modified to map white to w rather than black and black to b rather than white
+'''
 
-NEW_BODY = '''        CGFloat bias[3], f[3];
-        invertedColorsMatrix(bias, f);
-        // This is like CIColorInvert + CIHueAdjust, modified to map white and black
-        // to the configured background and text colors rather than to black and white'''
+NEW_FILTER = '''static inline void addColorInvertFilters(NSMutableArray *filters, const CGFloat b[3], const CGFloat w[3]) {
+    CIFilter *filter;
+    CGFloat f[3] = {1.0 + b[0] - w[0], 1.0 + b[1] - w[1], 1.0 + b[2] - w[2]};
+    // This is like CIColorInvert + CIHueAdjust, modified to map white to w rather than black and black to b rather than white,
+    // per channel, so either end can be a color rather than a gray
+'''
 
-OLD_MATRIX = '''@"inputRVector", [CIVector vectorWithX:1.0-lrf Y:-lgf Z:-lbf W:0.0], @"inputGVector", [CIVector vectorWithX:-lrf Y:1.0-lgf Z:-lbf W:0.0], @"inputBVector", [CIVector vectorWithX:-lrf Y:-lgf Z:1.0-lbf W:0.0], @"inputAVector", [CIVector vectorWithX:0.0 Y:0.0 Z:0.0 W:1.0], @"inputBiasVector", [CIVector vectorWithX:1.0 Y:1.0 Z:1.0 W:0.0], nil]'''
+OLD_MATRIX = '''@"inputRVector", [CIVector vectorWithX:1.0-lrf Y:-lgf Z:-lbf W:0.0], @"inputGVector", [CIVector vectorWithX:-lrf Y:1.0-lgf Z:-lbf W:0.0], @"inputBVector", [CIVector vectorWithX:-lrf Y:-lgf Z:1.0-lbf W:0.0], @"inputAVector", [CIVector vectorWithX:0.0 Y:0.0 Z:0.0 W:1.0], @"inputBiasVector", [CIVector vectorWithX:b Y:b Z:b W:0.0], nil]'''
 
-NEW_MATRIX = '''@"inputRVector", [CIVector vectorWithX:1.0-LR*f[0] Y:-LG*f[0] Z:-LB*f[0] W:0.0], @"inputGVector", [CIVector vectorWithX:-LR*f[1] Y:1.0-LG*f[1] Z:-LB*f[1] W:0.0], @"inputBVector", [CIVector vectorWithX:-LR*f[2] Y:-LG*f[2] Z:1.0-LB*f[2] W:0.0], @"inputAVector", [CIVector vectorWithX:0.0 Y:0.0 Z:0.0 W:1.0], @"inputBiasVector", [CIVector vectorWithX:bias[0] Y:bias[1] Z:bias[2] W:0.0], nil]'''
+NEW_MATRIX = '''@"inputRVector", [CIVector vectorWithX:1.0-LR*f[0] Y:-LG*f[0] Z:-LB*f[0] W:0.0], @"inputGVector", [CIVector vectorWithX:-LR*f[1] Y:1.0-LG*f[1] Z:-LB*f[1] W:0.0], @"inputBVector", [CIVector vectorWithX:-LR*f[2] Y:-LG*f[2] Z:1.0-LB*f[2] W:0.0], @"inputAVector", [CIVector vectorWithX:0.0 Y:0.0 Z:0.0 W:1.0], @"inputBiasVector", [CIVector vectorWithX:b[0] Y:b[1] Z:b[2] W:0.0], nil]'''
 
-OLD_PREINVERT = '''NSColor *SKPreInvertedColor(NSColor *color) {
-    CGFloat f = invertedColorsFilterFactor();
-    if (f <= 1.0001)
-        return color;
-    CGFloat c[4] = {0.0, 0.0, 0.0, 1.0};
-    NSUInteger i;
-    [[color colorUsingColorSpace:[NSColorSpace sRGBColorSpace]] getComponents:c];
-    for (i = 0; i < 3; i++)
-        c[i] = sRGBToGamma16(c[i]);
-    CGFloat offset = (1.0 - f * (LR * c[0] + LG * c[1] + LB * c[2])) / (f - 1.0);
-    for (i = 0; i < 3; i++)
-        c[i] = sRGBFromGamma16(fmin(1.0, fmax(0.0, c[i] + offset)));
-    return [NSColor colorWithSRGBRed:c[0] green:c[1] blue:c[2] alpha:c[3]];
-}'''
+OLD_CALL = '''        addColorInvertFilters(filters, 1.0, invertedColorsBackgroundWhite());
+'''
 
-NEW_PREINVERT = '''NSColor *SKPreInvertedColor(NSColor *color) {
-    CGFloat bias[3], f[3];
-    NSUInteger i;
-    invertedColorsMatrix(bias, f);
-    // the luminance of the factor, which is what the inversion of a luminance sees
-    CGFloat lf = LR * f[0] + LG * f[1] + LB * f[2];
-    if (lf <= 1.0001)
-        return color;
-    CGFloat c[4] = {0.0, 0.0, 0.0, 1.0};
-    [[color colorUsingColorSpace:[NSColorSpace sRGBColorSpace]] getComponents:c];
-    for (i = 0; i < 3; i++)
-        c[i] = sRGBToGamma16(c[i]);
-    // out_i = c_i - f_i * luminance(c) + bias_i, solved for the c that inverts to the wanted out
-    CGFloat luminance = (LR * bias[0] + LG * bias[1] + LB * bias[2] - (LR * c[0] + LG * c[1] + LB * c[2])) / (lf - 1.0);
-    for (i = 0; i < 3; i++)
-        c[i] = sRGBFromGamma16(fmin(1.0, fmax(0.0, c[i] + f[i] * luminance - bias[i])));
-    return [NSColor colorWithSRGBRed:c[0] green:c[1] blue:c[2] alpha:c[3]];
-}'''
+NEW_CALL = '''        CGFloat b[3], w[3];
+        invertedColorsEnds(b, w);
+        addColorInvertFilters(filters, b, w);
+'''
+
+OLD_INVERSE_CALL = '''        addColorInvertFilters(filters, 1.0, 0.0);
+'''
+
+NEW_INVERSE_CALL = '''        addColorInvertFilters(filters, (CGFloat[3]){1.0, 1.0, 1.0}, (CGFloat[3]){0.0, 0.0, 0.0});
+'''
 
 # ------------------------------------------------------------------- the xib
 
@@ -365,12 +354,13 @@ SIGNED_FILE_URL = '''- (NSURL *)signedFileURLInFolder:(NSURL *)folderURL {
 EDITS = [
     # color math
     ("NSGraphics_SKExtensions.m", OLD_MATH, NEW_MATH),
-    ("NSGraphics_SKExtensions.m", OLD_BODY, NEW_BODY),
+    ("NSGraphics_SKExtensions.m", OLD_FILTER, NEW_FILTER),
     ("NSGraphics_SKExtensions.m", OLD_MATRIX, NEW_MATRIX),
-    ("NSGraphics_SKExtensions.m", OLD_PREINVERT, NEW_PREINVERT),
+    ("NSGraphics_SKExtensions.m", OLD_CALL, NEW_CALL),
+    ("NSGraphics_SKExtensions.m", OLD_INVERSE_CALL, NEW_INVERSE_CALL),
     ("NSGraphics_SKExtensions.h",
-     'extern NSColor *SKPreInvertedColor(NSColor *color);',
-     'extern NSColor *SKPreInvertedColor(NSColor *color);\n\n'
+     'extern NSArray<CIFilter *> *SKInvertedColorEffectFilters(void);',
+     'extern NSArray<CIFilter *> *SKInvertedColorEffectFilters(void);\n\n'
      'extern NSString * const SKInvertedColorsBackgroundWhiteKey;\n'
      'extern NSString * const SKInvertedColorsTextBlackKey;\n\n'
      '// The colors an originally white page background and originally black content\n'
@@ -383,39 +373,9 @@ EDITS = [
      'return @[SKInvertColorsInDarkModeKey, SKSepiaToneKey, SKWhitePointKey];',
      'return @[SKInvertColorsInDarkModeKey, SKSepiaToneKey, SKWhitePointKey, SKInvertedColorsBackgroundWhiteKey, SKInvertedColorsTextBlackKey];'),
 
-    # ... and of the window background, which is pre-inverted from the same math
-    # SKMainWindowController does not import the header the keys now live in
-    ("SKMainWindowController.m",
-     '#import "SKStringConstants.h"\n',
-     '#import "SKStringConstants.h"\n#import "NSGraphics_SKExtensions.h"\n'),
-    ("SKMainWindowController.m",
-     '                            SKInvertColorsInDarkModeKey,\n'
-     '                            SKThumbnailSizeKey, SKSnapshotThumbnailSizeKey,\n'
-     '                            SKInterpolationQualityKey,\n'
-     '                            SKTableFontSizeKey])\n'
-     '        [sud addObserver:',
-     '                            SKInvertColorsInDarkModeKey,\n'
-     '                            SKInvertedColorsBackgroundWhiteKey, SKInvertedColorsTextBlackKey,\n'
-     '                            SKThumbnailSizeKey, SKSnapshotThumbnailSizeKey,\n'
-     '                            SKInterpolationQualityKey,\n'
-     '                            SKTableFontSizeKey])\n'
-     '        [sud addObserver:'),
-    ("SKMainWindowController.m",
-     '                            SKInvertColorsInDarkModeKey,\n'
-     '                            SKThumbnailSizeKey, SKSnapshotThumbnailSizeKey,\n'
-     '                            SKInterpolationQualityKey,\n'
-     '                            SKTableFontSizeKey]) {\n'
-     '        @try { [sud removeObserver:',
-     '                            SKInvertColorsInDarkModeKey,\n'
-     '                            SKInvertedColorsBackgroundWhiteKey, SKInvertedColorsTextBlackKey,\n'
-     '                            SKThumbnailSizeKey, SKSnapshotThumbnailSizeKey,\n'
-     '                            SKInterpolationQualityKey,\n'
-     '                            SKTableFontSizeKey]) {\n'
-     '        @try { [sud removeObserver:'),
-    ("SKMainWindowController.m",
-     '        if ([keyPath isEqualToString:SKBackgroundColorKey] || [keyPath isEqualToString:SKDarkBackgroundColorKey] || [keyPath isEqualToString:SKInvertColorsInDarkModeKey]) {',
-     '        if ([keyPath isEqualToString:SKBackgroundColorKey] || [keyPath isEqualToString:SKDarkBackgroundColorKey] || [keyPath isEqualToString:SKInvertColorsInDarkModeKey] ||\n'
-     '            [keyPath isEqualToString:SKInvertedColorsBackgroundWhiteKey] || [keyPath isEqualToString:SKInvertedColorsTextBlackKey]) {'),
+    # (The window background needs nothing since r16410: upstream stopped pre-inverting
+    # it and filters the background view instead, SKInvertedColorEffectFilters, which
+    # SKBasePDFView re-applies on the keys above.)
 
     # preference pane outlets and actions
     ("SKDisplayPreferences.h",
@@ -593,8 +553,10 @@ EDITS = [
     # appearance stream it saves from this drawing, and an NSImage drawn here lands
     # there as a form XObject (/Fm1) without its resources: the image vanished from
     # every PDF Skim wrote, in any other reader — "PDF With Embedded Notes" gave a
-    # stamp that poppler draws as nothing (macOS 27). tools/imagenotecheck.sh.
-    ("SkimNotes/SKNPDFAnnotationNote.m",
+    # stamp that poppler draws as nothing (macOS 27). tools/imagenotecheck.sh; still
+    # failing on pristine 1.7.20, where the class moved into PDFAnnotation_SKNExtensions.m
+    # (r16516) and the macOS branch kept the same drawing.
+    ("SkimNotes/PDFAnnotation_SKNExtensions.m",
      '- (void)drawWithBox:(PDFDisplayBox)box inContext:(CGContextRef)context {\n'
      '    if ([self drawsImage] && [self hasAppearanceStream] == NO && [self image] != nil) {\n'
      '        CGContextSaveGState(context);\n'
@@ -907,72 +869,34 @@ EDITS = [
     # 4. Notes drawn at the screen's resolution. PDFKit (macOS 27) draws each
     # annotation in a layer of its own, a PDFPageLayerAnnotationEffect, at one pixel
     # per point, and magnifies that bitmap with the page: at 170% on a Retina screen
-    # a note is 3.4 times too coarse, pixelated and washed out, while the page text,
-    # in tiles at the screen's resolution (scale 3.4), stays sharp. Measured on a
-    # plain PDFView, so not Skim's doing (2026-11-23). Before the layer draws it gets
-    # the scale it is shown at; a zoom redraws the layers. Same pattern as Skim's
-    # other PDFKit replacements, and a no-op when the private class is gone.
+    # a note is 3.4 times too coarse. The fork fixed it on 2026-11-23 on r16409;
+    # upstream had fixed it the same way on 2026-11-17 (r16797, macOS 27.x only since
+    # r16804, in 1.7.20: the layer gets the scale it is shown at before it draws),
+    # so the fork now uses upstream's
+    # and keeps only what it lacks: a zoom only transforms the layers, so after one
+    # they draw again to pick up the new scale. A no-op when upstream's replacement
+    # is not installed.
     ("PDFDocumentView_SKExtensions.h",
-     'extern void SKSwizzlePDFAccessibilityNodeAnnotationMethods();\n',
-     'extern void SKSwizzlePDFAccessibilityNodeAnnotationMethods();\n'
-     'extern void SKSwizzlePDFPageLayerAnnotationEffectMethods(void);\n'
+     'extern void SKSwizzlePDFPageLayerAnnotationEffectMethods();\n',
+     'extern void SKSwizzlePDFPageLayerAnnotationEffectMethods();\n'
      'extern void SKRedisplayPDFPageLayerAnnotationEffects(CALayer * _Nullable layer);\n'),
     ("PDFDocumentView_SKExtensions.m",
-     '    original_annotation_accessibilityPerformShowMenu = (BOOL (*)(id, SEL))SKReplaceInstanceMethodImplementation(PDFAccessibilityNodeAnnotationClass, @selector(accessibilityPerformShowMenu), (IMP)replacement_annotation_accessibilityPerformShowMenu);\n'
+     '        original_display = (void (*)(id, SEL))SKReplaceInstanceMethodImplementation(PDFPageLayerAnnotationEffectClass, @selector(display), (IMP)replacement_display);\n'
      '}\n',
-     '    original_annotation_accessibilityPerformShowMenu = (BOOL (*)(id, SEL))SKReplaceInstanceMethodImplementation(PDFAccessibilityNodeAnnotationClass, @selector(accessibilityPerformShowMenu), (IMP)replacement_annotation_accessibilityPerformShowMenu);\n'
-     '}\n'
-     '\n'
-     '#pragma mark SKSwizzlePDFPageLayerAnnotationEffectMethods\n'
-     '\n'
-     '// PDFKit (macOS 27) draws each annotation in a layer of its own, a\n'
-     '// PDFPageLayerAnnotationEffect, at one pixel per point of the page, and magnifies\n'
-     '// that bitmap with the page: at 170% on a Retina screen a note comes out 3.4 times\n'
-     '// too coarse, while the page text, drawn in tiles at the screen\'s resolution, stays\n'
-     '// sharp. Before such a layer draws, it gets the scale it is shown at, capped so a\n'
-     '// page-sized note at a high zoom stays a sane bitmap.\n'
-     '#define SKMaxAnnotationEffectPixels (8.0 * 1024.0 * 1024.0)\n'
-     '\n'
-     'static Class PDFPageLayerAnnotationEffectClass = Nil;\n'
-     'static void (*original_annotationEffect_display)(id, SEL) = NULL;\n'
-     '\n'
-     'static void replacement_annotationEffect_display(id self, SEL _cmd) {\n'
-     '    CALayer *layer = self, *root = self, *viewLayer = nil;\n'
-     '    for (CALayer *ancestor = [layer superlayer]; ancestor; ancestor = [ancestor superlayer]) {\n'
-     '        if (viewLayer == nil && [[ancestor delegate] isKindOfClass:[NSView class]])\n'
-     '            viewLayer = ancestor;\n'
-     '        root = ancestor;\n'
-     '    }\n'
-     '    CGSize size = [layer bounds].size;\n'
-     '    if (viewLayer && size.width > 0.0 && size.height > 0.0) {\n'
-     '        CGRect shown = [layer convertRect:[layer bounds] toLayer:root];\n'
-     '        CGFloat scale = sqrt((CGRectGetWidth(shown) * CGRectGetHeight(shown)) / (size.width * size.height)) * [viewLayer contentsScale];\n'
-     '        scale = fmax(1.0, fmin(scale, sqrt(SKMaxAnnotationEffectPixels / (size.width * size.height))));\n'
-     '        if (fabs(scale - [layer contentsScale]) > 0.01)\n'
-     '            [layer setContentsScale:scale];\n'
-     '    }\n'
-     '    original_annotationEffect_display(self, _cmd);\n'
-     '}\n'
-     '\n'
-     'void SKSwizzlePDFPageLayerAnnotationEffectMethods(void) {\n'
-     '    PDFPageLayerAnnotationEffectClass = NSClassFromString(@"PDFPageLayerAnnotationEffect");\n'
-     '    if (PDFPageLayerAnnotationEffectClass && [PDFPageLayerAnnotationEffectClass isSubclassOfClass:[CALayer class]])\n'
-     '        original_annotationEffect_display = (void (*)(id, SEL))SKReplaceInstanceMethodImplementation(PDFPageLayerAnnotationEffectClass, @selector(display), (IMP)replacement_annotationEffect_display);\n'
+     '        original_display = (void (*)(id, SEL))SKReplaceInstanceMethodImplementation(PDFPageLayerAnnotationEffectClass, @selector(display), (IMP)replacement_display);\n'
      '}\n'
      '\n'
      '// a zoom only transforms the layers, so they draw again to pick up the new scale\n'
      'void SKRedisplayPDFPageLayerAnnotationEffects(CALayer *layer) {\n'
-     '    if (original_annotationEffect_display == NULL || layer == nil)\n'
+     '    static Class PDFPageLayerAnnotationEffectClass = Nil;\n'
+     '    if (original_display == NULL || layer == nil)\n'
      '        return;\n'
+     '    if (PDFPageLayerAnnotationEffectClass == Nil)\n'
+     '        PDFPageLayerAnnotationEffectClass = NSClassFromString(@"PDFPageLayerAnnotationEffect");\n'
      '    if ([layer isKindOfClass:PDFPageLayerAnnotationEffectClass])\n'
      '        [layer setNeedsDisplay];\n'
      '    for (CALayer *sublayer in [[layer sublayers] copy])\n'
      '        SKRedisplayPDFPageLayerAnnotationEffects(sublayer);\n'
-     '}\n'),
-    ("SKPDFView.m",
-     '    SKSwizzlePDFAccessibilityNodeAnnotationMethods();\n}\n',
-     '    SKSwizzlePDFAccessibilityNodeAnnotationMethods();\n'
-     '    SKSwizzlePDFPageLayerAnnotationEffectMethods();\n'
      '}\n'),
     ("SKPDFView.m",
      '- (void)handleScaleChangedNotification:(NSNotification *)notification {\n'

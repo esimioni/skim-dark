@@ -89,7 +89,7 @@ int main(int argc, const char *argv[]) {
         }
         NSURL *outURL = [NSURL fileURLWithPath:@(argv[1])];
         PDFDocument *document = [[PDFDocument alloc] initWithData:basePDF()];
-        SKNPDFAnnotationNote *note = [[SKNPDFAnnotationNote alloc] initSkimNoteWithBounds:NSMakeRect(150, 190, 150, 70)];
+        SKNPDFAnnotationNote *note = [[SKNPDFAnnotationNote alloc] initSkimNoteWithBounds:NSMakeRect(150, 190, 150, 70) forType:SKNNoteString];
         [note setImage:testImage()];
         [note setDrawsImage:YES];
         [[document pageAtIndex:0] addAnnotation:note];

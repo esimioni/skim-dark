@@ -474,6 +474,13 @@ enum {
     [super runModalSavePanelForSaveOperation:saveOperation delegate:self didSaveSelector:@selector(document:didSaveUsingPanel:contextInfo:) contextInfo:(void *)CFBridgingRetain(invocation)];
 }
 
+// a note that draws an image on the page (skim-dark: Save writes these into the PDF)
+static BOOL SKIsImageNoteProperties(NSDictionary *dict) {
+    return [[dict objectForKey:SKNPDFAnnotationTypeKey] isEqualToString:SKNNoteString] &&
+           [[dict objectForKey:SKNPDFAnnotationDrawsImageKey] boolValue] &&
+           [dict objectForKey:SKNPDFAnnotationImageKey] != nil;
+}
+
 - (NSArray *)SkimNoteProperties {
     NSArray *array = [super SkimNoteProperties];
     NSArray *widgetProperties = [[self primaryWindowController] widgetProperties];
@@ -497,7 +504,29 @@ enum {
         }
         array = mutableArray;
     }
+    // during a save that wrote them into the PDF, the image notes are not notes anymore
+    if (mdFlags.embeddedImageNotes)
+        array = [array filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id dict, NSDictionary *bindings){ return SKIsImageNoteProperties(dict) == NO; }]];
     return  array;
+}
+
+// the image notes, the ones Save writes into the PDF
+- (NSArray *)imageNoteProperties {
+    return [[self SkimNoteProperties] filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id dict, NSDictionary *bindings){ return SKIsImageNoteProperties(dict); }]];
+}
+
+// The PDF data with the image notes written into it, as Stamp annotations that
+// carry their own appearance; nil when there is none, or when the PDF does not
+// allow notes. Added the way Skim adds notes when it opens a file.
+- (NSData *)PDFDataWithImageNotes {
+    NSArray *imageNotes = [self imageNoteProperties];
+    if ([imageNotes count] == 0)
+        return nil;
+    PDFDocument *pdfDoc = [[PDFDocument alloc] initWithData:pdfData];
+    if (pdfDoc == nil || [pdfDoc isLocked] || [pdfDoc allowsNotes] == NO)
+        return nil;
+    [pdfDoc addSkimNotesWithProperties:imageNotes];
+    return [pdfDoc dataRepresentation];
 }
 
 - (BOOL)attachNotesAtURL:(NSURL *)absoluteURL {
@@ -570,6 +599,34 @@ enum {
     return writeNotesOK;
 }
 
+- (void)didAddSignature {
+    mdFlags.savesSignedCopy = 1;
+}
+
+// skim-dark: the first Save after the Signature button leaves the file as it came
+// and writes the signed document to the Downloads folder, as "<name>-signed": a
+// Save As, so the window moves to the new file and later saves replace that one.
+// Downloads, not beside the file: a PDF opened from WhatsApp lives in WhatsApp's
+// container, where macOS lets Skim save over the file it was handed but not make
+// one next to it ("You don't have permission", kTCCServiceSystemPolicyAppDataDetailed
+// in the log, 2026-11-24), and a copy there would stay lost; Downloads gets sorted.
+// Only while an image note is there to write into the PDF; with the signature
+// undone, or for a signed file already in Downloads, it is the plain Save. Save
+// and the "save changes?" alert of a close both come here; a Save or Save As that
+// goes through ends it.
+- (void)saveDocumentWithDelegate:(id)delegate didSaveSelector:(SEL)didSaveSelector contextInfo:(void *)contextInfo {
+    NSURL *signedURL = nil;
+    if (mdFlags.savesSignedCopy && [self fileURL] && [[self imageNoteProperties] count] > 0) {
+        NSURL *downloadsURL = [[NSFileManager defaultManager] URLForDirectory:NSDownloadsDirectory inDomain:NSUserDomainMask appropriateForURL:nil create:YES error:NULL];
+        if (downloadsURL)
+            signedURL = [[self fileURL] signedFileURLInFolder:downloadsURL];
+    }
+    if (signedURL)
+        [self saveToURL:signedURL ofType:[self fileType] forSaveOperation:NSSaveAsOperation delegate:delegate didSaveSelector:didSaveSelector contextInfo:contextInfo];
+    else
+        [super saveDocumentWithDelegate:delegate didSaveSelector:didSaveSelector contextInfo:contextInfo];
+}
+
 // Prepare for saving and use callback to save notes and cleanup
 // On 10.7+ all save operations go through this method, so we use this
 - (void)saveToURL:(NSURL *)absoluteURL ofType:(NSString *)typeName forSaveOperation:(NSSaveOperationType)saveOperation completionHandler:(void (^)(NSError *))completionHandler {
@@ -603,6 +660,19 @@ enum {
         
         // reset this for the next save, in case this was set in the save script command
         mdFlags.exportOption = SKExportOptionDefault;
+        
+        // the image notes are in the PDF now: reload it, so the page shows them as
+        // part of the file and the notes list drops them
+        if (mdFlags.embeddedImageNotes) {
+            mdFlags.embeddedImageNotes = 0;
+            NSError *revertError = nil;
+            if (errorOrNil == nil && [self revertToContentsOfURL:[self fileURL] ofType:[self fileType] error:&revertError] == NO && revertError)
+                [self presentError:revertError];
+        }
+        
+        // a Save or Save As that went through ends the one to a signed copy
+        if (errorOrNil == nil && (saveOperation == NSSaveOperation || saveOperation == NSSaveAsOperation))
+            mdFlags.savesSignedCopy = 0;
         
         if (completionHandler)
             completionHandler(errorOrNil);
@@ -650,7 +720,11 @@ enum {
         }];
     }
     
+    // saving the document itself writes its image notes into the PDF
+    mdFlags.embeddedImageNotes = 0;
+    mdFlags.savingDocument = attachNotes && (saveOperation == NSSaveOperation || saveOperation == NSSaveAsOperation);
     BOOL didSave = [super writeSafelyToURL:absoluteURL ofType:typeName forSaveOperation:saveOperation error:outError];
+    mdFlags.savingDocument = 0;
     
     if (didSave) {
         if (attachNotes) {
@@ -758,9 +832,13 @@ enum {
         else
             error = [NSError documentErrorWithCode:SKWriteFileError localizedDescription:NSLocalizedString(@"Unable to write notes as text", @"Error description")];
     } else if ([ws type:SKDocumentTypePDF conformsToType:typeName]) {
-        if (mdFlags.exportOption == SKExportOptionWithEmbeddedNotes)
+        NSData *dataWithImageNotes = mdFlags.savingDocument ? [self PDFDataWithImageNotes] : nil;
+        if (mdFlags.exportOption == SKExportOptionWithEmbeddedNotes) {
             didWrite = [[self pdfDocument] writeToURL:absoluteURL];
-        else
+        } else if (dataWithImageNotes) {
+            didWrite = [dataWithImageNotes writeToURL:absoluteURL options:0 error:&error];
+            mdFlags.embeddedImageNotes = didWrite;
+        } else
             didWrite = [pdfData writeToURL:absoluteURL options:0 error:&error];
     } else if ([ws type:SKDocumentTypeEncapsulatedPostScript conformsToType:typeName] || 
                [ws type:SKDocumentTypeDVI conformsToType:typeName] || 

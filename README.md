@@ -19,11 +19,12 @@ Skim's "Invert colors in Dark Mode" runs the page through
 | white page | `bias + 1 - f` |
 | black text | `bias` |
 
-Since **r16405** (2026-08-30) upstream can move the first one:
-`SKInvertedColorsBackgroundWhite` sets `f = 2 - gamma16(white)`. The second one
-is still hardcoded — `inputBiasVector` is `(1,1,1)` — so originally black
-content is pinned to pure white, whatever the background is set to. On a warm
-gray page that is the one thing that still glares.
+Since **r16405** (2026-08-30) upstream can move the first one, with
+`SKInvertedColorsBackgroundWhite`, and since **r16419** (1.7.18) its filter is
+built from both ends, `addColorInvertFilters(filters, b, w)` with `f = 1 + b - w`.
+But it always passes `b = 1` — `inputBiasVector` is `(1,1,1)` — so originally
+black content is pinned to pure white, whatever the background is set to. On a
+warm gray page that is the one thing that still glares.
 
 ## The patch
 
@@ -34,40 +35,43 @@ move upstream already made for the other end:
     f_c    = 1 + text_c - back_c       (per-channel luminance factor)
 
 `SKInvertedColorsTextBlack` is added for `text_c`, in the style of the existing
-key. Three things follow from it:
+key, and passed as upstream's `b`. Three things follow from it:
 
 - **Both preferences accept a color**, not only a white value, because a text
   tone worth choosing is rarely neutral gray. The plain number the background
   key already took still works — `invertedColorsLevels()` reads either.
-- **`f` becomes per channel.** With a tinted end the three channels no longer
-  share one factor. `invertedColorsFilterFactor()` becomes
-  `invertedColorsMatrix()`, returning both vectors, and `SKPreInvertedColor()`
-  solves the same equation against them; for a scalar factor and a bias of 1 it
-  reduces to the expression it had.
-- **The factor is no longer cached in a static**, so a color well can move it
+- **Both ends become per channel.** With a tinted end the three channels no
+  longer share one factor: `addColorInvertFilters()` takes `b[3]` and `w[3]`,
+  and `invertedColorsEnds()` reads them from the preferences.
+- **The ends are no longer cached in a static**, so a color well can move them
   while a document is open.
 
-With both preferences unset this is upstream, exactly: `text_c = 1`,
-`back_c = 2 - f`, giving back a bias of `(1,1,1)` and the original `f`.
-`tools/filtercheck.swift` renders white and black through the real filter chain
-and confirms the baseline — white -> `#2D2D2D` (the 45/255 the code comments
-promise), black -> `#FFFFFF`.
+With both preferences unset this is upstream, exactly: `b = 1` and upstream's
+default `w`. `tools/filtercheck.swift` renders white and black through the real
+filter chain and confirms the baseline — white -> `#282828` (the 40/255 the code
+comments promise since r16418), black -> `#FFFFFF`.
 
 ## Preferences UI
 
 Both ends are editable in **Preferences > Display**, on a `Page:` / `Text:` row
 under the "Invert colors in Dark Mode" checkbox, disabled while that checkbox is
 off. Where a preference is unset, its well shows the color the built-in default
-produces — `#2D2D2D` for the page, white for the text, `#1E1E1E` for the page
+produces — `#282828` for the page, white for the text, `#1E1E1E` for the page
 with Increase Contrast — so the starting point is the real one, not an empty
 swatch. `SKInvertedColorsBackgroundColor()` / `SKInvertedColorsTextColor()` own
 that mapping; the pane observes both keys and the Increase Contrast
 notification.
 
 The open document follows the wells while a color is dragged: both keys were
-added to `defaultKeysToObserve()` in `SKBasePDFView`, and to the observers in
-`SKMainWindowController` that recompute the window background, which is
-pre-inverted from the same math.
+added to `defaultKeysToObserve()` in `SKBasePDFView`, which re-applies the
+filters. The window background needs nothing since r16410: upstream stopped
+pre-inverting its color and filters the background view instead, with a rough
+inverse of the inversion (`SKInvertedColorEffectFilters`, `b = 1`, `w = 0`) under
+the page's filter. The fork leaves that inverse alone, so a background lands
+between the page and the text color, as upstream's lands between the page and
+white. Measured on the installed 1.7.20 build on 2026-12-04, with the page at
+`#2C2C2C` and the text at `#B8B3AE`: page `#2C2C2C`, text `#B8B3AF`, around the
+pages `#353434`.
 
 ## Keyboard toggle
 
@@ -153,6 +157,14 @@ the rule. macOS may ask once whether Skim can use the Downloads folder.
 
 ### Notes at the screen's resolution
 
+Upstream carries this since 1.7.20 (r16797, 2026-11-17; only on macOS 27.x since
+r16804): before an annotation layer draws, it gets the scale it is shown at — the
+same fix the fork made on 2026-11-23 on its older base, without the fork's cap.
+Since the rebase on 1.7.20 the fork uses upstream's and keeps only what it lacks: a zoom only
+transforms the layers, so after one they draw again to pick up the new scale
+(`SKRedisplayPDFPageLayerAnnotationEffects`, from `handleScaleChangedNotification:`).
+The account below is the fork's original finding.
+
 The signature came out pixelated and washed out on screen, sharp in Preview.
 Not the image, and not Skim: on a plain `PDFView` the page text is drawn in
 `PDFPageLayerTile`s at the screen's resolution (`contentsScale` 3.4 at 170% on a
@@ -210,11 +222,12 @@ evening, the first real use: a PDF opened from WhatsApp, signed, saved to
 
 ## Layout
 
-- `src/` — Skim trunk at the revision of the last `upstream:` commit, with the
-  patch applied; locally also an svn working copy (`.svn/` is not committed)
+- `src/` — Skim at the revision of the last `upstream:` commit (a release since
+  1.7.20), with the patch applied; locally also an svn working copy (`.svn/` is
+  not committed)
 - `tools/apply-patch.py` — applies the change to `src/`; idempotent, re-run after `svn up`
-- `tools/sync-upstream.sh` — follows trunk: two commits (upstream snapshot, then
-  the fork re-applied), then build by hand
+- `tools/sync-upstream.sh [REV]` — follows upstream to a revision, the release's:
+  two commits (upstream snapshot, then the fork re-applied), then build by hand
 - `tools/filtercheck.swift` — renders white and black through the real filter
   chain and prints the resulting sRGB values, so the color math is verified
   numerically rather than by eye
@@ -239,16 +252,17 @@ evening, the first real use: a PDF opened from WhatsApp, signed, saved to
   would receive
 - `LICENSE` — BSD 3-clause: upstream's, and the same terms for the fork
 
-The colors touch seven files: the color math (`NSGraphics_SKExtensions.h/.m`),
-the live update (`SKBasePDFView.m`, `SKMainWindowController.m`), and the
+The colors touch six files: the color math (`NSGraphics_SKExtensions.h/.m`),
+the live update (`SKBasePDFView.m`), and the
 preference pane (`SKDisplayPreferences.h/.m` plus
 `Base.lproj/DisplayPreferences.xib`). The keyboard toggle touches four more:
 `Base.lproj/MainMenu.xib`, `SKApplicationController.h/.m` and `SKApplication.m`. The
-signature touches six more: the saved appearance (`SkimNotes/SKNPDFAnnotationNote.m`),
+signature touches six more: the saved appearance (`SkimNotes/PDFAnnotation_SKNExtensions.m`,
+where the note class lives since r16516),
 the note (`SKPDFView.h/.m`), the button, built in code rather than in
 `MainToolbar.xib` (`SKMainToolbarController.m`), and Save (`SKMainDocument.h/.m`);
-the notes at the screen's resolution add `PDFDocumentView_SKExtensions.h/.m` and two
-calls in `SKPDFView.m`; the signed copy adds `NSURL_SKExtensions.h/.m`, and the File
+the redraw of notes after a zoom adds a function to `PDFDocumentView_SKExtensions.h/.m`
+and a call in `SKPDFView.m`; the signed copy adds `NSURL_SKExtensions.h/.m`, and the File
 button lives in `SKMainToolbarController.m`.
 Only the Base localization gains the new labels; the other `*.lproj/*.strings` are untouched
 and fall back to English.
@@ -362,18 +376,21 @@ grouping, and it does nothing for the tab bar.
 The whole tree is at [github.com/esimioni/skim-dark](https://github.com/esimioni/skim-dark),
 `src/` included. The history keeps upstream and the fork apart: the first commit
 is Skim trunk r16409 untouched (tag `upstream-r16409`), every `upstream:` commit
-after it is a plain snapshot of a newer trunk, and the fork is everything else —
+after it is a plain snapshot of a newer revision (since 1.7.20, a release's), and
+the fork is everything else —
 so `git diff upstream-r16409 -- src` is the fork, and nothing but the fork.
 
-Following upstream is `tools/sync-upstream.sh`: revert `src/` to pristine,
-`svn up`, commit the new trunk as `upstream: Skim trunk rNNNNN` with the svn log
-in the body, re-apply the patch and the build workaround, commit again. It stops
+Following upstream is `tools/sync-upstream.sh REV`, with the revision of a
+release: the `svn log` line *"update version numbers for release"*, the one its
+`tags/REL_x_y_z` is copied from (1.7.20 = r16811). It reverts `src/` to pristine,
+`svn up -r REV`, commits it as `upstream: Skim 1.7.20 (trunk r16811)` with the svn
+log in the body, re-applies the patch and the build workaround, commits again. It stops
 before the build; the Build section comes next. If `apply-patch.py` aborts, an
 anchor moved upstream — fix the tool, re-run.
 
 `src/` is an svn working copy here, but `.svn/` is not committed. A fresh clone
 that wants to follow upstream gets one with
-`svn checkout --force svn://svn.code.sf.net/p/skim-app/code/trunk@16409 src`,
+`svn checkout --force svn://svn.code.sf.net/p/skim-app/code/trunk@16811 src`,
 at the revision of the last `upstream` commit: `--force` is documented to leave
 the existing files in place and mark the ones that differ as modified, which is
 exactly the patched set. Not exercised here — this working copy predates the repo.
@@ -413,25 +430,25 @@ cd src && svn revert en.lproj/DisplayPreferences.strings en.lproj/MainMenu.strin
 svn diff --diff-cmd diff -x -U3 \
   Base.lproj/DisplayPreferences.xib \
   NSGraphics_SKExtensions.h NSGraphics_SKExtensions.m \
-  SKBasePDFView.m SKMainWindowController.m \
+  SKBasePDFView.m \
   SKDisplayPreferences.h SKDisplayPreferences.m \
   > ../patches/configurable-dark-mode-colors.diff
 svn diff --diff-cmd diff -x -U3 \
   Base.lproj/MainMenu.xib SKApplicationController.h SKApplicationController.m SKApplication.m \
   > ../patches/invert-colors-menu-item.diff
-svn diff --diff-cmd diff -x -U3 SkimNotes/SKNPDFAnnotationNote.m \
+svn diff --diff-cmd diff -x -U3 SkimNotes/PDFAnnotation_SKNExtensions.m \
   > ../patches/image-note-appearance.diff
 svn diff --diff-cmd diff -x -U3 \
   SKPDFView.h SKPDFView.m SKMainToolbarController.m SKMainDocument.h SKMainDocument.m \
   NSURL_SKExtensions.h NSURL_SKExtensions.m \
   > ../patches/signature-button.diff
 svn diff --diff-cmd diff -x -U3 PDFDocumentView_SKExtensions.h PDFDocumentView_SKExtensions.m \
-  > ../patches/annotation-layer-scale.diff
+  > ../patches/annotation-redraw-on-zoom.diff
 ```
 
-`SKPDFView.m` carries the two calls of the annotation-layer fix as well, so they
-travel in `signature-button.diff`, and so do the signed copy and the File button,
-which share its files.
+`SKPDFView.m` carries the call of the redraw after a zoom as well, so it travels
+in `signature-button.diff`, and so do the signed copy and the File button, which
+share its files.
 
 `image-note-appearance.diff` is the one a bug report upstream would carry: it
 stands alone, and without it the image of any image note is lost in the PDFs

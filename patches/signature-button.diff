@@ -1,6 +1,6 @@
 Index: SKPDFView.h
 ===================================================================
---- SKPDFView.h	(revision 16409)
+--- SKPDFView.h	(revision 16811)
 +++ SKPDFView.h	(working copy)
 @@ -220,6 +220,7 @@
  
@@ -12,20 +12,14 @@ Index: SKPDFView.h
  
 Index: SKPDFView.m
 ===================================================================
---- SKPDFView.m	(revision 16409)
+--- SKPDFView.m	(revision 16811)
 +++ SKPDFView.m	(working copy)
-@@ -271,6 +271,7 @@
-     SKSwizzlePDFDocumentViewMethods();
-     SKSwizzlePDFPageViewMethods();
-     SKSwizzlePDFAccessibilityNodeAnnotationMethods();
-+    SKSwizzlePDFPageLayerAnnotationEffectMethods();
- }
- 
- - (void)commonInitialization {
-@@ -2641,6 +2642,35 @@
+@@ -2640,6 +2640,35 @@
+     else if (annotationType != SKNoteTypeInk)
+         // should never reach this for Ink
          [self addOtherAnnotationWithType:annotationType selection:selection point:point];
- }
- 
++}
++
 +// The note of the Signature toolbar button: the image note a pasted or dropped
 +// image makes (built twice upstream, in -pasteNote:plainText: and
 +// -performDragOperation:, which the fork leaves alone), in the middle of what is
@@ -53,12 +47,10 @@ Index: SKPDFView.m
 +    [self addAnnotation:newAnnotation toPage:page select:YES];
 +    [[self window] makeFirstResponder:self];
 +    return YES;
-+}
-+
+ }
+ 
  - (void)addAnnotationWithType:(SKNoteType)annotationType {
-     if ([self canSelectNote] == NO) {
-         // should never happen
-@@ -3178,6 +3208,7 @@
+@@ -3183,6 +3212,7 @@
      [self updatePacer];
      if (editor)
          [self textNoteEditorSetFrame:editor];
@@ -68,7 +60,7 @@ Index: SKPDFView.m
  - (void)handleUpdateTrackingAreasNotification:(NSNotification *)notification {
 Index: SKMainToolbarController.m
 ===================================================================
---- SKMainToolbarController.m	(revision 16409)
+--- SKMainToolbarController.m	(revision 16811)
 +++ SKMainToolbarController.m	(working copy)
 @@ -64,6 +64,7 @@
  #import "SKNoteToolbarController.h"
@@ -266,7 +258,7 @@ Index: SKMainToolbarController.m
      }
 Index: SKMainDocument.h
 ===================================================================
---- SKMainDocument.h	(revision 16409)
+--- SKMainDocument.h	(revision 16811)
 +++ SKMainDocument.h	(working copy)
 @@ -71,12 +71,20 @@
          unsigned int convertingNotes:1;
@@ -291,9 +283,9 @@ Index: SKMainDocument.h
  
 Index: SKMainDocument.m
 ===================================================================
---- SKMainDocument.m	(revision 16409)
+--- SKMainDocument.m	(revision 16811)
 +++ SKMainDocument.m	(working copy)
-@@ -471,6 +471,13 @@
+@@ -472,6 +472,13 @@
          [invocation setArgument:&contextInfo atIndex:4];
      }
      [super runModalSavePanelForSaveOperation:saveOperation delegate:self didSaveSelector:@selector(document:didSaveUsingPanel:contextInfo:) contextInfo:(void *)CFBridgingRetain(invocation)];
@@ -307,7 +299,7 @@ Index: SKMainDocument.m
  }
  
  - (NSArray *)SkimNoteProperties {
-@@ -496,7 +503,29 @@
+@@ -497,7 +504,29 @@
          }
          array = mutableArray;
      }
@@ -337,7 +329,7 @@ Index: SKMainDocument.m
  }
  
  - (BOOL)attachNotesAtURL:(NSURL *)absoluteURL {
-@@ -567,6 +596,34 @@
+@@ -568,6 +597,34 @@
      }
      
      return writeNotesOK;
@@ -372,7 +364,7 @@ Index: SKMainDocument.m
  }
  
  // Prepare for saving and use callback to save notes and cleanup
-@@ -603,6 +660,19 @@
+@@ -604,6 +661,19 @@
          // reset this for the next save, in case this was set in the save script command
          mdFlags.exportOption = SKExportOptionDefault;
          
@@ -392,7 +384,7 @@ Index: SKMainDocument.m
          if (completionHandler)
              completionHandler(errorOrNil);
          
-@@ -649,7 +719,11 @@
+@@ -650,7 +720,11 @@
          }];
      }
      
@@ -404,7 +396,7 @@ Index: SKMainDocument.m
      
      if (didSave) {
          if (attachNotes) {
-@@ -757,9 +831,13 @@
+@@ -758,9 +832,13 @@
          else
              error = [NSError documentErrorWithCode:SKWriteFileError localizedDescription:NSLocalizedString(@"Unable to write notes as text", @"Error description")];
      } else if ([ws type:SKDocumentTypePDF conformsToType:typeName]) {
@@ -422,7 +414,7 @@ Index: SKMainDocument.m
                 [ws type:SKDocumentTypeDVI conformsToType:typeName] || 
 Index: NSURL_SKExtensions.h
 ===================================================================
---- NSURL_SKExtensions.h	(revision 16409)
+--- NSURL_SKExtensions.h	(revision 16811)
 +++ NSURL_SKExtensions.h	(working copy)
 @@ -51,6 +51,11 @@
  - (NSString *)lastPathComponentReplacingPathExtension:(NSString *)ext;
@@ -438,7 +430,7 @@ Index: NSURL_SKExtensions.h
  
 Index: NSURL_SKExtensions.m
 ===================================================================
---- NSURL_SKExtensions.m	(revision 16409)
+--- NSURL_SKExtensions.m	(revision 16811)
 +++ NSURL_SKExtensions.m	(working copy)
 @@ -116,6 +116,19 @@
      return uniqueFileURL;
